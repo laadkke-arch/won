@@ -368,7 +368,7 @@ function blur() {
   setTimeout(() => {
     const s = status();
     if (current === c && s?.controller && (s.input === "live" ||
-        (locked(s) && !win.isFocused())) && !pendingStop) press();
+        (locked(s) && (!win.isFocused() || win.isMinimized() || !win.isVisible()))) && !pendingStop) press();
   }, 300);
 }
 async function activeDemoStop() {
