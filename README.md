@@ -101,6 +101,10 @@ A Quick Tunnel makes the pairing page public. Use it only for a short supervised
 
 The supervisor trusts only local addresses and the exact host it receives at registration. A separately managed proxy needs explicit trust configuration.
 
+## Roadmap
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the current baseline and next milestones: remote session start/pause/stop control, manual/automatic arbitration, observer bridge and operations/security hardening. Keep the repository generic: this project contains only the remote console and its host adapters, not the capture host's local session-engine logic.
+
 ## Test and troubleshoot
 
 Run `.venv/bin/python -B -m unittest discover -v -s server/tests` on Linux or macOS. On Windows use `.\.venv\Scripts\python.exe -B -m unittest discover -v -s server/tests`. The optional transport test skips when no package is configured. Linux-only launcher tests skip elsewhere. See [verification](VERIFICATION.md) for the optional Chromium tests and [protocol details](docs/PROTOCOL.md) for endpoint and safety behavior.
