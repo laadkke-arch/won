@@ -1,81 +1,85 @@
 # Final verification — operator app branch
 
-Independent audit of `laadkke-arch/won-operator-app` at `157a412`, compared with `origin/main` at `0d1121b`. Run on Windows 11 x64 on 2026-12-26. No code or test file was changed.
+Independent audit of `laadkke-arch/won-operator-app`, run on Windows 11 x64 on 2026-12-26. The first pass covered `157a412` against the capture host at `0d1121b`. This update re-verifies the fixes in `5dd805c`. The audit changed no code or test file.
 
 ## Verdict
 
-**`FIX_BEFORE_PUSH`** — one blocking finding, in the desktop app only.
+**`APPROVE_FOR_PUSH_AND_PR`** — B1 is resolved, and no blocking finding is open.
 
-The server and web layers passed every check. All existing suites pass. The blocking finding is a gap that those suites do not cover: compact mode is labeled "Watch only", but touch input still controls the host from it.
+`origin/main` has moved to `8292d50` since the first pass. The branch now conflicts with it in two documents, so merge `main` into the branch before merging the pull request. See [Merging with main](#merging-with-main).
 
 | Area | Result |
 | --- | --- |
 | Git hygiene and frozen files | Pass |
-| Capture-host server additions | Pass, minor notes A4, A6 and A7 |
-| Web console layer | Pass, minor note A8 |
+| Capture-host server additions | Pass, notes A6 and A7 |
+| Web console layer | Pass, note A8 |
 | Desktop app security and isolation | Pass |
-| Desktop app safety behavior | **Fail: B1**. Also fix A1 in the same pass |
+| Desktop app safety behavior | Pass, note A3. B1 and A1 are fixed |
+| Merge with current `origin/main` | Conflicts in two documents, none in code |
+
+## Fixes re-verified in `5dd805c`
+
+| # | Original finding | Status | Evidence |
+| --- | --- | --- | --- |
+| B1 | Compact "watch only" mode accepted touch, which could enable input, click the source display and start a session | **Fixed** | See below |
+| A1 | `dispose()` threw when the console page closed itself, which hid "Host release NOT confirmed" during STOP | Fixed | The new test closes the page during STOP. The message appears, no exception is raised, the host holds nothing and Reconnect is offered |
+| A2 | The demo log allowlist predated the merge | Fixed | The 62 allowed names equal the 62 names found in the host source. Extra fields and unknown names are still rejected |
+| A4 | `--public-host 1.2.3.0x` was accepted | Fixed | Rejected, with a new case in `test_dns_only`. Valid names still pass |
+| A5 | Totals and the specification were out of date | Fixed | The totals in `VERIFICATION.md` match this run. The specification starts with a note on the merged input rules |
+
+### How B1 was checked
+
+`desktop/main.js` now tells Chromium to ignore all input to the console view while compact. It hides the view until Chromium confirms, applies the guard again after a page load, and closes the view if the guard cannot be set or is lost. If a controller still reports live input while compact, main sends STOP.
+
+| Case while compact | Result |
+| --- | --- |
+| Tap **Enable input**, the display and **Start**, and use the wheel, before and after a page reload | No touch or wheel event reached the page. Nothing was sent. Host not armed, session `idle` |
+| STOP from the strip and through the shortcut callback | Release sent, engine stopped |
+| **Restore** | Touch and wheel work again and input can be enabled |
+| Compact selected before connecting | Guard active once the page loaded, nothing sent |
+| Renderer crash, then automatic reload | Guard active again, nothing sent |
+| Nine rapid switches between compact and normal | Final state correct in both directions |
+| Development tools open | Guard attached, nothing sent, also after closing the tools |
+| Guard cannot attach, is rejected, or is lost later | View closed with "Host release NOT confirmed". Host dropped the controller |
+| Guard never answers | View stayed hidden and closed after 1.1 s |
+| Reload on a slow connection (700 ms latency) | View hidden until the guard was active again, 2.4 s |
+| Read-only viewer | Video stayed visible, **Restore** worked |
+| Unmodified `0d1121b` host, input live on entry | Input paused, release sent, nothing sent afterwards |
+| Session running on entry, with real window focus | The session stops. `157a412` did the same |
+
+The new tests are effective. A1, both B1 tests and the extended compact test fail with the `main.js` from `157a412`. They also detected six deliberately broken versions of the fix: guard sent with the wrong value, guard not applied after a reload, input not restored, attach failure ignored, no live-input STOP, and no check for a destroyed page.
+
+**Limit of the evidence.** Touches were synthesized through the DevTools protocol. This laptop has no touchscreen, so a physical screen was not tested.
 
 ## Blocking findings
 
-### B1. Compact "watch only" mode accepts touch input
+None open.
 
-**Where.** `desktop/main.js:187-208` (`accelerators`) and `desktop/main.js:157-179` (`setCompact`).
+## Merging with main
 
-**What is wrong.** Compact mode blocks the console view with `before-input-event` (keys) and `before-mouse-event` (mouse). Neither event fires for touch, and the second does not fire for the wheel. Nothing else enforces the restriction. `desktop/README.md:39` says "Input is blocked in compact mode", and the button tooltip in `desktop/ui/shell.html:16` says "Watch only".
-
-**Reproduction.** Start the local demo, select **Compact**, then send taps to the console page with `Input.dispatchTouchEvent`. Reproduced in repeated runs at `157a412`.
-
-| Action while compact | Result |
-| --- | --- |
-| Native key, mouse button or mouse wheel, input paused | Nothing sent |
-| Tap **Enable input** | `enable_input` sent, page shows **Input live**, host reports `armed: true` |
-| Tap the source display after that | `mouse_move`, `mouse_button` down and `mouse_button` up sent to the host |
-| Mouse wheel after that | `wheel` sent to the host |
-| Tap **Start** | Session state becomes `running`, window still compact |
-
-**Impact.** On a touchscreen laptop, stray taps on an always-on-top window can enable input, click on the source display or start a session engine. The host's own rules still apply: controller role, fresh video, explicit grant, deadman and STOP. STOP worked from compact mode in the same run. This is not an authorization bypass.
-
-**Limit of the evidence.** The touches were synthesized through the DevTools protocol. This laptop reports no touchscreen (`maxTouchPoints` 0), so a physical screen was not tested.
-
-**Fix.** Block input to the view itself, whatever device it comes from, and keep a backstop in main. This version was tested on a temporary copy:
-
-```js
-// Call from setCompact(value) after `compact = value`, when a view is open.
-function watch(c, value) {
-  const d = c.view.webContents?.debugger;
-  if (!d) return;
-  if (value && !d.isAttached()) d.attach("1.3");
-  if (d.isAttached()) d.sendCommand("Input.setIgnoreInputEvents", {ignore: value})
-    .then(() => { if (!value && d.isAttached()) d.detach(); })
-    .catch(() => { if (value && current === c) fallback(); });
-}
-// Backstop in received(s), after the status has been accepted.
-if (compact && s.controller && s.input === "live" && !pendingStop) press();
-```
-
-With it, taps on **Enable input**, the display and **Start** sent nothing, the wheel sent nothing, STOP still worked, and input could be enabled again after **Restore**.
-
-Not tested with this fix: DevTools open at the same time, and a page reload while compact. Check both. Add an end-to-end test that taps **Enable input**, the display and **Start** in compact mode. Put a time limit on each tap, because an ignored touch is never acknowledged.
-
-## Minor and advisory notes
-
-None of these blocks the push. A1 is a small fix in the same file as B1 and should go in with it.
+`origin/main` is at `8292d50`, one commit after `0d1121b`. It adds a CI template, a deployment runbook, a service unit and a changelog, and it changes no server, web or test file. A simulated merge gave these results:
 
 | # | Note | Suggested action |
 | --- | --- | --- |
-| A1 | **The destroyed-view fallback throws.** If the console page calls `window.close()`, the `destroyed` handler (`desktop/main.js:265`) runs `dispose()`, where `c.view.webContents` is already `undefined` (`main.js:118`). The operator gets Electron's JavaScript error dialog. During a pending STOP the strip never shows "Host release NOT confirmed". The host did release: no controller, nothing held, session `stopped`. Reconnect works. No page in this repository calls `window.close()`. | `const contents = c.view.webContents; if (contents && !contents.isDestroyed()) contents.close({waitForBeforeUnload: false});` On the temporary copy this restored the message and removed the exception |
-| A2 | The demo log allowlist (`desktop/src/demo-parse.js:12`) predates the merge. Five `released_*` names are never emitted now. Current events such as `host_release_sent`, `host_release_failed`, `controller_lost`, `manual_video_lost`, `cleanup_failed` and the session events are dropped, so the demo history in exported diagnostics is incomplete. | Update the list |
+| M1 | Content conflicts in `VERIFICATION.md` and `docs/ROADMAP.md`. `README.md` merges cleanly. The only non-Markdown differences from this branch are two new files, `docs/ci/tests.yml` and `examples/won.service`. | Merge `main` into the branch and resolve both documents by hand. Keep both sets of results |
+| M2 | Text from `main` is incomplete or wrong once this branch is merged. `docs/DEPLOYMENT.md` says the CLI has no private-route hostname option, but this branch adds `--public-host`. The runbook and the CI template run only `logic.test.cjs`, so `extras.test.cjs` is skipped. `VERIFICATION.md` expects 14 Node tests, and the branch has 20. | Correct these in the same merge. Use `node --test "tests_browser/*.test.cjs"` in both places |
+
+This branch's CLI accepts the options in the new service unit. The merged result itself was not tested, so repeat the suites after the merge.
+
+## Minor and advisory notes still open
+
+None of these blocks the push.
+
+| # | Note | Suggested action |
+| --- | --- | --- |
 | A3 | A damaged `profiles.json`, or one with a disallowed entry, makes the app exit with code 1 and no message. Writes are atomic, so this is unlikely. | Show an error, or start with an empty list and keep the bad file |
-| A4 | `--public-host 1.2.3.0x` is accepted, although URL parsers read it as the address `1.2.3.0`. Every other numeric form tried was rejected. A browser would send a different `Host`, so requests should be refused. | Use `0x[0-9a-f]*` in the last-label check |
-| A5 | `VERIFICATION.md:87` still gives totals from before the merge (95 server, 15 Node and 8 extras checks). `ARCHITECTURE_SPEC.md` still targets `a721010` and allows special keys while input is paused. `ROADMAP.md` records that change, the spec does not. | Update the totals and add a note at the top of the spec |
 | A6 | Already in `0d1121b`: in tunnel mode a `Host` with different letter case passes the origin check but is counted in the loopback pairing bucket instead of its `CF-Connecting-IP` bucket. Whether a real tunnel edge forwards such a value was not tested. | For the capture-host session: compare in lower case, as proxy mode does |
 | A7 | "Fresh video" means a frame within the last two seconds, as defined in `0d1121b`. A sequence can therefore continue for up to about two seconds after the last delivered frame. | Known limit, no change needed on this branch |
 | A8 | From code reading, not reproduced: any host `error` message settles a pending page command as `unavailable` (`web/app.js:536-538`). An error for earlier input that arrives between STOP and its acknowledgement would make the app close the view although the release succeeded. This errs on the safe side. | Optional: settle only on errors that concern the command |
 
 ## Verified commands and observed results
 
-CPython 3.13.17, Node 24.23.0, npm 11.21.3, Electron 45.8.2, Playwright 1.66.1, Chromium 161. The installed `.venv`, `node_modules` and browser files were reused. `npm ci` was not repeated.
+All of these were run again at `5dd805c`, with CPython 3.13.17, Node 24.23.0, npm 11.21.3, Electron 45.8.2, Playwright 1.66.1 and Chromium 161. The installed `.venv`, `node_modules` and browser files were reused. `npm ci` was not repeated.
 
 | Command | Pass | Skip | Fail |
 | --- | ---: | ---: | ---: |
@@ -89,7 +93,7 @@ CPython 3.13.17, Node 24.23.0, npm 11.21.3, Electron 45.8.2, Playwright 1.66.1, 
 | `npm.cmd test` in `desktop` | 13 | 0 | 0 |
 | `node --test tests/lint-security.test.cjs` in `desktop` (also counted in the 13) | 4 | 0 | 0 |
 | `npm.cmd audit` in `desktop` | 0 vulnerabilities | – | 0 |
-| `npm.cmd run test:e2e` in `desktop` | 11 | 0 | 0 |
+| `npm.cmd run test:e2e` in `desktop` | 14 | 0 | 0 |
 
 The four skips are three Linux launcher tests and one test for an optional external HID package. The Chromium runs used `PLAYWRIGHT_BROWSERS_PATH` set to `tests_browser/.runtime/browsers` and `PLAYWRIGHT_PACKAGES` set to `.venv/Lib/site-packages`.
 
@@ -97,16 +101,17 @@ The four skips are three Linux launcher tests and one test for an optional exter
 
 | Check | Result |
 | --- | --- |
-| `git fetch origin main`, then `git rev-list --left-right --count origin/main...HEAD` | `0 5`; `origin/main` is still `0d1121b` |
-| `git diff --stat 0d1121b..HEAD --` with all 18 frozen files | Empty |
+| `git fetch origin main`, then `git rev-parse origin/main` | `8292d50`, no longer `0d1121b` |
+| `git rev-list --left-right --count origin/main...HEAD` at `5dd805c` | `1 7` |
+| `git diff --stat 0d1121b..HEAD --` with all 18 frozen files | Empty. `8292d50` does not change them either |
 | `git ls-files -ci --exclude-standard` | Empty |
 | `git diff --check 0d1121b..HEAD` | Exit 0 |
-| Secrets, device paths, personal paths, frames and target-specific wording, in the diff and in each commit | None found. Host names are examples or test values |
-| `desktop/package-lock.json` | 14 packages, all from the npm registry with integrity values, no install scripts |
+| Secrets, device paths, personal paths and target-specific wording | None found in the first pass or in the later commits |
+| `desktop/package-lock.json` | Unchanged since the first pass: 14 packages, all from the npm registry with integrity values, no install scripts |
 
-### Additional probes
+### Probes from the first pass
 
-These used temporary scripts outside the repository, since deleted.
+These ran at `157a412` and were not repeated. Since then the only server change is the `--public-host` check, and the web files are unchanged. All temporary scripts from both passes were kept outside the repository and have been deleted.
 
 | Probe | Result |
 | --- | --- |
@@ -131,9 +136,10 @@ These used temporary scripts outside the repository, since deleted.
 | `--public-host` | Option parsing with a simulated Linux platform, bucket and origin rules over loopback | A real TLS proxy on Linux |
 | Tunnel mode | Bucket rules over loopback | A live tunnel |
 | Browser console | Chromium on Windows | Both original Chromium suites on Linux or CI before merge, and other browsers |
-| Compact mode | Keys and mouse buttons blocked. **Touch not blocked (B1)** | A physical touchscreen, after the fix |
-| Focus loss | Minimize, through the existing end-to-end test | Switching to another program. A separate probe was inconclusive because its window never came to the foreground |
+| Compact mode | Keys, mouse, wheel and synthesized touch blocked, including reload, crash and guard failure | A physical touchscreen |
+| Focus loss | Minimize, through the end-to-end test. Entering compact with real window focus | Switching to another program |
 | Global shortcut, lock and suspend | Shortcut registered. Shortcut callback and lock event simulated | A physical key press, a real lock and a real suspend |
 | Tray and save dialog | Not exercised by hand. Export tested with a substituted dialog | Manual check on the operator laptop |
 | Older hosts | The unmodified `0d1121b` server and page work through the page adapter, with weaker confirmation labeled | – |
+| Merge with `8292d50` | Simulated only | Suites on the merged result |
 | Packaging, macOS, license | – | Out of scope for this branch |
