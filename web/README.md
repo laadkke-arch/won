@@ -12,6 +12,13 @@ Use a trusted computer with a current desktop browser, JavaScript, first-party c
 
 ## Controls
 
+The **Session** panel shows the latest host state and its sequence number. A read-only tab sees updates but cannot send commands. Start with manual input paused and fresh video. The console uses a fake engine by default, so a running session produces no input. The source display seat needs no software.
+
+- **Start**, **Pause** and **Resume** request a transition. Check the resulting state after the host accepts the command. Manual input, including pointer mode changes, stays disabled through pause.
+- **Stop** changes to **Confirm stop** for five seconds. Select it again to end the session and release input. The confirmation leaves heartbeats running.
+- **Emergency release**, **STOP** and **Esc** interrupt a session without confirmation. Changing tabs or leaving the window also requests an immediate release. Wait for **Stopped** and explicitly re-enable manual input if needed.
+- A fault keeps input disabled. Check the reason and have the capture host operator verify the devices and session engine. **Emergency release** can clear the fault after a confirmed stop. If the host cannot confirm release, keep input off and contact the operator.
+
 - Absolute mode moves to a position in the displayed frame. Click, drag or use the wheel over the image. Clicks in the black margins are ignored. A drag to a margin stops at the nearest edge.
 - Relative mode sends movement while the pointer is locked. Use Esc to regain the local pointer. A browser may require a new click after unlocking. Left, middle and right buttons and vertical scrolling work in either mode.
 - Only the focused live display forwards keyboard positions, including distinct left and right modifiers. Held keys send one down and one up transition. Text composition and clipboard contents are not sent. The source keyboard layout determines the resulting characters. Hold at most six keys at once, including modifiers.
@@ -30,7 +37,7 @@ The host can limit the delivered resolution or rate. Capture and stream rates an
 
 - **Pairing failed** — verify the current host address and code. After a rate limit, wait before retrying. If pairing loops, check first-party cookies and JavaScript.
 - **Read-only** — disconnect or close the controlling tab, then select **Reconnect**. STOP releases this tab's inputs without transferring control.
-- **No video or stale capture** — pause, try Low, and check the capture host and network. Input requires a decoded image and is paused if the host reports an invalid frame age or one above two seconds. If the image freezes despite normal readings, stop input and reconnect.
+- **No video or stale capture** — pause, try Low, and check the capture host and network. Input requires a decoded image and is paused if the host reports an invalid frame age or one at least two seconds old. If the image freezes despite normal readings, stop input and reconnect.
 - **Reconnecting** — the browser retries with delays from half a second up to 15 seconds. Check connectivity and whether the host was restarted. Use **Pair again** if the session ended.
 - **Pointer lock declined** — check browser permissions or switch to Absolute. If the browser keeps a shortcut, release and check the local and source windows before continuing.
 - **Sign-out unconfirmed** — disconnect, clear this site's cookies and site data, close the tabs and contact the capture host operator before leaving the workstation.

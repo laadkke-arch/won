@@ -9,7 +9,7 @@ All UI assets are local to the capture host. All routes use the same origin. The
 | `GET /` | Pairing page before authentication, console after pairing |
 | `GET /assets/app.js` and `GET /assets/style.css` | Public local assets |
 | `POST /api/pair` | JSON object containing only a string field named `code`. Success returns `{"ok":true}` and a session cookie |
-| `GET /api/state` | Authenticated health and telemetry |
+| `GET /api/state` | Authenticated health, telemetry and session snapshot |
 | `GET /stream.mjpg` | Authenticated multipart JPEG stream |
 | `GET /ws` | Authenticated WebSocket upgrade |
 | `POST /api/logout` | Authenticated empty JSON object. Invalidates the session and ends its sockets and streams |
@@ -22,6 +22,7 @@ State includes `ok`, `version`, `deadman_ms`, `limits`, `errors` and the followi
 - `stream` reports width, height, measured fps and quality for a matching session stream. Idle rates are zero.
 - `controller` reports global active and available flags. The WebSocket role applies to each individual connection.
 - `connections` counts viewers and controllers. `held` counts keys and mouse_buttons.
+- `session` contains the capture host's session-control state, distinct from the browser's authentication cookie. See [session control](#session-control).
 
 ## Capture relay
 
@@ -41,11 +42,53 @@ Use JSON text messages up to 8 KiB. Send `{"type":"hello","client":"adjust","ver
 | `mouse_move` | `mode` of abs with normalized `x` and `y` in 0–1, or rel with integer `dx` and `dy` clamped to ±127 |
 | `mouse_button` | `button` of left, right or middle and Boolean `down`. Optional `x` and `y` must appear together and position the pointer before the edge |
 | `wheel` | Integer `delta` from −10 to 10 |
-| `release_all` | No additional fields. Clears held input and retains the controller slot |
+| `release_all` | No additional fields. Interrupts an active session, clears held input and retains the controller slot |
+| `session` | `command` and `id` as specified below |
 
 The server emits `state` about twice per second with a per-socket controller flag, capture_fps, stream_fps, frame_age_ms, held_keys and held_buttons. A `released` message carries a reason. An `error` has a code and generic message. Read-only events cannot release another controller's input. Invalid commands can close the connection. Duplicate input edges are ignored. The cap is six simultaneous keys including modifiers.
 
 The control thread owns the sink and checks deadlines independently of HTTP and encoding. A disconnect, protocol error, logout, shutdown or expired session clears held input. Controller silence for 800 ms by default releases and revokes control. The `--deadman-ms` range is 250–2000. A delayed tick of at least 110 ms also revokes control. The transport should use a 40 ms heartbeat and a 120 ms bridge watchdog. Verify the actual device separately.
+
+## Session control
+
+Use the same authenticated, same-origin `/ws` connection after hello. Only its current controller can issue a session command. Viewers receive state and a `read_only` rejection for commands, including emergency release. No HTTP endpoint changes the engine state directly.
+
+Example request and acknowledgement, one text message each
+
+```json
+{"type":"session","command":"start","id":1}
+```
+
+```json
+{"type":"session_ack","command":"start","id":1,"ok":true,"reason":null,"at_ms":1000,"seq":1,"session":{"state":"starting","pending":"start","last_error":null,"seq":1,"updated_ms":1000}}
+```
+
+- Send increasing positive integer IDs below 2^53 per controller connection. Gaps are allowed. The host caches the latest decision, including rejection. Retrying the latest ID and command replays that decision with a fresh snapshot. Reusing the ID for another command returns `id_conflict`. Older IDs return `out_of_order`. Reconnect with a new counter and inspect state before issuing new commands. Never replay a disconnected socket's work.
+- **Emergency release always takes priority** for a valid controller message, even with an old or conflicting ID. It never lowers the counter. A retry also releases any newly held manual input. Concurrent interrupts share a single release attempt. A fault permits another attempt.
+- `ok` means the host accepted the command. Wait for the corresponding stable state with `pending: null` to confirm completion. The acknowledgement's `seq` and `at_ms` describe the decision. Its `session` may already be newer. An ordinary rejection has `ok: false` and a reason, and leaves state unchanged. Unknown commands, invalid IDs, missing, duplicate or extra fields are protocol errors and can disconnect the sender.
+- The same `session` object appears in `GET /api/state`, `hello`, `state` and `session_ack`. Its `seq` begins at zero on host startup and increments for each published change. `updated_ms` and `at_ms` use Unix milliseconds. A socket receives the latest snapshot on a sequence change and with normal telemetry. Fast transitions can be coalesced. `last_error` is null or a fixed fault code. Raw adapter messages stay private.
+
+| Command | Required state | In progress | Success |
+| --- | --- | --- | --- |
+| `start` | `idle` or `stopped` | `starting` | `running` |
+| `pause` | `running` | `running` with pending pause | `paused` |
+| `resume` | `paused` | `paused` with pending resume | `running` |
+| `stop` | `running` or `paused` | `stopping` | `stopped` |
+| `emergency_release` | Any, including `fault` and pending transitions | `stopping` | `stopped` |
+
+Only emergency release can interrupt a pending command. Other invalid transitions return `invalid_transition`. Start requires an open control sink and a captured frame younger than two seconds. Capture runs on demand, so open the stream first. Missing, failed or stale capture rejects start with `capture_unavailable`. With no sink the connection is read-only. A failed neutral report disables the sink before the engine can start.
+
+The relay clears manual holds before start and on pause and stop. Only `idle` and `stopped` allow manual keys, buttons, movement or wheel events. Elsewhere these return an `error` with code `session_active` and have no effect. The panel's Stop requests a normal engine stop after confirmation. Emergency release requests an immediate interrupt. The existing STOP button and Esc send `release_all` without confirmation and interrupt an active run. Its `released` acknowledgement covers host input release. Inspect `session.state` separately for engine completion. Neither action transfers the controller slot.
+
+Controller loss, silence, delayed ticks, authentication loss, protocol failure and server shutdown interrupt the run and release input. Capture loss, an engine failure or a sink fault also stops the run and latches `fault`. Possible codes are `capture_unavailable`, `engine_exit`, `engine_fault`, `engine_timeout`, `release_failed`, `release_timeout` and `hid_fault`. After local inspection, a confirmed `emergency_release` can clear a session fault. A disabled sink requires a host restart.
+
+## Session-engine interface
+
+`Console(sink, source, deadman_ms, engine=...)` accepts a trusted local implementation of `server.engine.SessionEngine`. The CLI and default constructor use `FakeEngine`, which produces no input. The browser cannot select an adapter or supply local configuration.
+
+The adapter implements synchronous `start()`, `pause()`, `resume()`, `stop()`, `emergency_release()` and `status()`. A normal command returns after reaching the requested state. Status returns `EngineStatus(state, heartbeat)` with a host-monotonic timestamp in seconds for the last live response. A worker polls every 50 ms, including while paused. Unexpected state, exit, exceptions, a heartbeat age of 500 ms or a transition lasting 500 ms trigger an interrupt. The independent control relay continues HID ticks and checks deadlines.
+
+An interrupt calls the idempotent `emergency_release()` separately so it can cancel a blocked command or status read. The adapter must support this concurrency, terminate outstanding work and report a fresh stopped state. The relay attempts full HID release immediately and requires the old worker to finish before restoring manual control. If confirmation stalls for 500 ms, the session remains in fault even after late completion. Python cannot forcibly stop arbitrary blocked adapter code. Keep adapter calls bounded and provide independent local supervision. No engine receives the HID sink or accesses it directly.
 
 ## Physical bridge interface
 

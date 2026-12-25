@@ -13,7 +13,11 @@ python -m server start --fake-capture --fake-hid --port 0
 
 Open the printed local URL, pair and check that the synthetic counter changes. Enable input, hold a key and check the count. Select STOP and verify release. Connect a second browser to check the read-only role. Disconnect the controller and reconnect the viewer to take over. End the demo with Ctrl+C. The server should remove the connection file and close the listening socket.
 
-The automated suite uses ephemeral loopback sites, mock capture failures, synthetic frames, a fake sink and a local tunnel stand-in. Intentional failure cases log `capture_unavailable` and `control_fault`. No test requires a physical input device or a public tunnel. The optional HID compatibility test runs only when `HID_V2_SRC` points to a configured external package. It uses memory-only serial ports. Management script tests require Linux and pidfd support.
+With the fake engine and manual input paused, choose **Start**, **Pause** and **Resume**. Check that the controller and viewer display the same state and increasing sequence. Manual input must remain disabled in both running and paused states. Select **Stop** twice, then start again and select **Emergency release** once. Check **Stopped** and zero holds. A viewer should see disabled commands throughout.
+
+Run `python -B -m unittest -v server.tests.test_session` to isolate session tests. These cover command order and retries, strict decoding, authorization, state snapshots, manual arbitration, stale and failed capture, unavailable and failed sinks, deadman expiry, handover, late completions, engine faults and shutdown. The fake engine uses memory-only status and fault injection. The tests never start an external engine.
+
+The automated suite uses ephemeral loopback sites, mock capture failures, synthetic frames, a fake sink and a local tunnel stand-in. Intentional failure cases log `capture_unavailable`, `control_fault` and `release_failed`. No test requires a physical input device or a public tunnel. The optional HID compatibility test runs only when `HID_V2_SRC` points to a configured external package. It uses memory-only serial ports. Management script tests require Linux and pidfd support.
 
 ## Optional browser tests
 
@@ -25,13 +29,24 @@ bash scripts/test_browser.sh
 bash tests_browser/run.sh
 ```
 
-The first test command starts the real server implementation with synthetic capture and the fake sink. It checks browser pairing, decoded motion, keyboard, button, pointer and wheel effects, viewer isolation, disconnect release, takeover, STOP, sign-out and teardown. The second runs Node logic tests and Chromium checks against a separate loopback fixture for browser behavior such as reconnects and focus loss.
+The first test command starts the real server implementation with synthetic capture, fake engine and fake sink. It checks browser pairing, decoded motion, keyboard, button, pointer and wheel effects, viewer isolation, disconnect release, takeover, STOP, sign-out and teardown. It also checks session commands, rejection, confirmed stop, emergency release, engine failure, fault recovery and the sink's release count. The second runs Node logic tests and Chromium checks against a separate loopback fixture for browser behavior such as reconnects and focus loss.
 
 To reuse an existing browser runtime, set `WON_BROWSER_RUNTIME` to its absolute directory and omit browser setup. The backend browser runner also accepts `WON_PYTHON` as an absolute path to a project Python interpreter with the same Python minor version as the browser environment.
 
+On Windows with Node installed, use PowerShell from the project root after setting up the demo environment.
+
+```powershell
+$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $PWD 'tests_browser/.runtime/browsers'
+$env:PLAYWRIGHT_PACKAGES = Join-Path $PWD '.venv/Lib/site-packages'
+.\.venv\Scripts\python.exe -m pip install playwright==1.66.1 pillow==13.0.0
+.\.venv\Scripts\python.exe -m playwright install chromium --only-shell
+.\.venv\Scripts\python.exe -B -m server.tests.browser
+node --test tests_browser/logic.test.cjs
+.\.venv\Scripts\python.exe -B tests_browser/audit.py
+```
+
 ## Tested scope
 
-- Linux x86-64 with CPython 3.11, 3.12, 3.13 and 3.14 passed fresh dependency installation, server discovery and foreground fake startup and shutdown. Each fresh environment passed 28 server tests and skipped the optional external transport test. The configured transport test also passed separately with in-memory ports.
-- Linux Chromium passed eight backend checks. The isolated fixture passed seven Node tests and eleven browser checks.
-- Pip resolved binary dependencies for Windows x64 and macOS 14 on Intel and Apple Silicon for all four Python versions. Windows and macOS execution remains unverified.
-- Physical input, live UVC capture and public tunnel connectivity require separate supervised verification.
+- M2 on Windows x64, CPython 3.13.14, fresh environment. Server discovery passed 44 of 48 tests and skipped three Linux launcher tests and the optional external transport test. The session suite exercised both bridge links with in-memory ports and simulated a failed write. Chromium passed ten backend and eleven fixture checks. Node passed seven logic tests.
+- The earlier manual-control baseline passed 28 server tests on Linux x86-64 with CPython 3.11–3.14, plus a separate in-memory transport check, eight backend Chromium checks, seven Node tests and eleven fixture checks. M2 needs a fresh Linux run. macOS execution remains unverified.
+- Physical input, live capture, external engine integration and public tunnel connectivity require separate supervised verification.

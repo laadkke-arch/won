@@ -1,6 +1,7 @@
 """Strict browser message decoding. No supplied strings in errors."""
 import json
 from .devices import BUTTONS, KEYS
+from .session import COMMANDS
 
 LIMITS = dict(message_bytes=8192, messages_per_second=180, burst=90,
               keys=6, delta=10, relative=127, streams=6, sockets=12)
@@ -50,6 +51,10 @@ def parse(raw):
     if kind == "release_all":
         require(not fields)
         return kind,
+    if kind == "session":
+        require(fields == {"command", "id"} and d["command"] in COMMANDS
+                and type(d["id"]) is int and 0 < d["id"] < 2**53)
+        return kind, d["command"], d["id"]
     if kind == "key":
         require(fields == {"code", "action"} and d["action"] in ("down", "up"))
         require(isinstance(d["code"], str) and d["code"] in KEYS, "unsupported_key")

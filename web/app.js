@@ -45,6 +45,24 @@ const presets = {
   high:   {width: 1920, fps: 25, quality: 85}
 };
 
+const sessionLabels = {
+  start: "Start", pause: "Pause", resume: "Resume", stop: "Stop",
+  emergency_release: "Emergency release"
+};
+const sessionReasons = {
+  read_only: "Only the controller can send commands.",
+  invalid_transition: "This command is unavailable in the current state.",
+  out_of_order: "Command arrived out of order.",
+  id_conflict: "Command ID already used.",
+  capture_unavailable: "Capture unavailable or stale.",
+  engine_exit: "Session engine stopped unexpectedly.",
+  engine_timeout: "Session engine timed out.",
+  engine_fault: "Session engine failed.",
+  hid_fault: "Input unavailable. Check the HID bridge.",
+  release_timeout: "Release timed out. Check the capture host.",
+  release_failed: "Release unconfirmed. Check the capture host."
+};
+
 function retryDelay(attempt) {
   return Math.min(15000, 500 * 2 ** Math.min(attempt, 5));
 }
@@ -96,8 +114,12 @@ function workstation() {
   let active = false, relative = false, locking = false, releaseTimer;
   let movement = null, moveTimer, lastMove = 0;
   let lastResponse = 0, lastPing = 0, started = 0;
+  let session = null, commandId = 0, waiting = null, ackTimer, confirmTimer;
+  const sessionStop = byId("session-stop");
+  const sessionNote = byId("session-note");
   const locked = () => document.pointerLockElement === surface;
-  const ready = () => connected && controller && videoReady && !stale;
+  const manualBlocked = () => Boolean(waiting || (session && !["idle", "stopped"].includes(session.state)));
+  const ready = () => connected && controller && videoReady && !stale && !manualBlocked();
   const canSend = () => ready() && active && document.activeElement === surface &&
     !document.hidden && (!relative || locked());
 
@@ -123,19 +145,92 @@ function workstation() {
   }
   function controls() {
     surface.classList.toggle("active", active);
-    byId("input-state").textContent = active ? "Input live" : "Input paused";
+    byId("input-state").textContent = manualBlocked() ? "Manual input off" : active ? "Input live" : "Input paused";
     byId("input-state").classList.toggle("on", active);
     arm.hidden = connected && !controller;
     arm.disabled = !ready() || locking || Boolean(releaseTimer);
     arm.textContent = active ? "Pause input" : relative ? "Lock pointer" : "Enable input";
+    byId("abs").disabled = manualBlocked();
+    byId("rel").disabled = manualBlocked() || !surface.requestPointerLock;
+    const owner = connected && controller && session;
+    const available = owner && !session.pending && !waiting && !releaseTimer;
+    byId("session-start").disabled = !available || !ready() || active || locking;
+    byId("session-pause").disabled = !available || session.state !== "running";
+    byId("session-resume").disabled = !available || session.state !== "paused" || !videoReady || stale;
+    sessionStop.disabled = !available || !["running", "paused"].includes(session.state);
+    byId("session-emergency").disabled = !owner;
     counts();
+  }
+
+  function cancelStop() {
+    clearTimeout(confirmTimer);
+    confirmTimer = null;
+    sessionStop.textContent = "Stop";
+    sessionStop.classList.remove("confirm");
+  }
+
+  function sessionHint() {
+    if (session?.state === "fault") return "Check the capture host before using Emergency release to reset.";
+    if (session && !["idle", "stopped"].includes(session.state)) return "Stop the session to enable manual input.";
+    return "Enable input when you are ready.";
+  }
+
+  function showSession(next) {
+    if (next && session && next.seq <= session.seq) return;
+    cancelStop();
+    session = next;
+    const state = byId("session-state");
+    state.dataset.state = next?.state || "";
+    state.textContent = next ? next.state[0].toUpperCase() + next.state.slice(1) : "Offline";
+    byId("session-seq").textContent = next ? "#" + next.seq : "";
+    byId("session-error").textContent = next?.last_error
+      ? sessionReasons[next.last_error] || "Session fault." : "";
+    if (!next) sessionNote.textContent = "";
+    if (controller && next && !releaseTimer) {
+      notice(next.state === "stopped" ? "All inputs released." : sessionHint());
+    }
+    if (manualBlocked()) clearInput();
+    else controls();
+  }
+
+  function command(name) {
+    if (!controller || !connected || !session) return;
+    if (name === "stop" && !confirmTimer) {
+      sessionStop.textContent = "Confirm stop";
+      sessionStop.classList.add("confirm");
+      confirmTimer = setTimeout(cancelStop, 5000);
+      return;
+    }
+    cancelStop();
+    const id = ++commandId;
+    if (!send({type: "session", command: name, id})) return;
+    clearTimeout(ackTimer);
+    waiting = id;
+    clearInput();
+    sessionNote.textContent = sessionLabels[name] + " requested…";
+    ackTimer = setTimeout(() => {
+      lost();
+      error("Session command unconfirmed. Check the capture host.");
+    }, 2500);
+  }
+
+  function acknowledge(data) {
+    if (data.id !== waiting) return;
+    clearTimeout(ackTimer);
+    waiting = null;
+    showSession(data.session);
+    const label = sessionLabels[data.command];
+    sessionNote.textContent = data.ok ? label + " accepted." :
+      label + " rejected. " + (sessionReasons[data.reason] || "Check the session state.");
+    controls();
   }
 
   // Never queue input for later delivery or replay it on a new socket.
   function send(message) {
     if (socket?.readyState !== WebSocket.OPEN) return false;
     try {
-      if (socket.bufferedAmount > 16384 && message.type !== "release_all") {
+      if (socket.bufferedAmount > 16384 && message.type !== "release_all" &&
+          message.command !== "emergency_release") {
         lost();
         return false;
       }
@@ -158,6 +253,7 @@ function workstation() {
   }
 
   function release(force = false) {
+    if (force) cancelStop();
     const needed = active || locking || force;
     clearInput();
     if (!needed) return;
@@ -238,7 +334,7 @@ function workstation() {
     image = next;
     const fail = () => {
       if (image !== next || !connected) return;
-      release();
+      release(controller && manualBlocked());
       clearVideo("Video unavailable. Retrying…");
       if (++videoFailures >= 3) {
         videoFailures = 0;
@@ -270,12 +366,12 @@ function workstation() {
     metric("stream", data.stream_fps ?? data.stream?.fps, "fps");
     const age = "frame_age_ms" in data ? data.frame_age_ms : data.capture?.frame_age_ms;
     metric("age", age, "ms");
-    const old = age !== undefined && (!Number.isFinite(age) || age < 0 || age > 2000);
+    const old = age !== undefined && (!Number.isFinite(age) || age < 0 || age >= 2000);
     if (old !== stale) {
       stale = old;
       if (old) {
         release();
-        error("Capture timing unavailable or more than two seconds old. Input paused.");
+        error("Capture timing unavailable or at least two seconds old. Input paused.");
       } else {
         error("");
       }
@@ -291,7 +387,7 @@ function workstation() {
     }
     controller = value;
     connection("Connected");
-    notice(value ? "Enable input when you are ready." :
+    notice(value ? sessionHint() :
       "Another tab may have control. Reconnect when it disconnects.");
   }
 
@@ -302,10 +398,16 @@ function workstation() {
       started = performance.now();
       if (!stale) error("");
       ownership(data.controller);
+      if (data.session) showSession(data.session);
       startVideo();
       return;
     }
     if (data.type === "error") {
+      if (data.code === "session_active") {
+        clearInput();
+        notice("Manual input unavailable during a session.");
+        return;
+      }
       release();
       error("The host rejected a request. Check the connection and input settings.");
       return;
@@ -317,6 +419,10 @@ function workstation() {
           ownership(data.controller);
         }
         updateStats(data);
+        if (data.session) showSession(data.session);
+        break;
+      case "session_ack":
+        acknowledge(data);
         break;
       case "pong":
         if (Number.isFinite(data.t)) {
@@ -327,7 +433,7 @@ function workstation() {
         clearTimeout(releaseTimer);
         releaseTimer = null;
         clearInput();
-        notice("All inputs released.");
+        notice(session?.state === "fault" ? sessionHint() : "All inputs released.");
         break;
     }
   }
@@ -337,10 +443,14 @@ function workstation() {
     clearInterval(watchdog);
     clearTimeout(reconnectTimer);
     clearTimeout(releaseTimer);
+    clearTimeout(ackTimer);
+    waiting = null;
+    commandId = 0;
     releaseTimer = null;
     const previous = socket;
     socket = null;
     connected = controller = stale = false;
+    showSession(null);
     previous?.close();
     clearInput();
     clearVideo("No video connection");
@@ -397,6 +507,7 @@ function workstation() {
       if (generation !== current) return;
       if (!state.ok) throw Error();
       updateStats(state);
+      if (state.session) showSession(state.session);
       socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
       lastResponse = performance.now();
       lastPing = 0;
@@ -539,6 +650,10 @@ function workstation() {
   arm.addEventListener("click", () => active ? release() : enable());
   byId("stop").addEventListener("mousedown", event => event.preventDefault());
   byId("stop").addEventListener("click", () => release(true));
+  for (const name of Object.keys(sessionLabels)) {
+    const button = byId(name === "emergency_release" ? "session-emergency" : "session-" + name);
+    button.addEventListener("click", () => command(name));
+  }
   byId("quality").addEventListener("change", startVideo);
   for (const mode of ["abs", "rel"]) {
     byId(mode).addEventListener("click", () => {
@@ -549,7 +664,6 @@ function workstation() {
       controls();
     });
   }
-  byId("rel").disabled = !surface.requestPointerLock;
   byId("full").disabled = !document.fullscreenEnabled;
   byId("full").addEventListener("click", async () => {
     release();

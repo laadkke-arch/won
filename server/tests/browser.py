@@ -2,6 +2,7 @@
 import asyncio
 import os
 import sys
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from aiohttp import web
@@ -17,6 +18,69 @@ async def until(condition):
     async with asyncio.timeout(5):
         while not condition():
             await asyncio.sleep(.02)
+
+
+async def sessions(first, viewer, host, sink):
+    async def state(value):
+        for page in (first, viewer):
+            await page.wait_for_selector(f'#session-state[data-state="{value}"]')
+            assert await page.inner_text("#session-seq") == "#" + str(host.relay.session.snapshot["seq"])
+
+    async def click(name):
+        await first.click("#session-" + name)
+
+    await state("idle")
+    assert await viewer.locator(".session-controls button:disabled").count() == 5
+    with patch.object(host.relay.session, "capture_ready", return_value=False):
+        await click("start")
+        await first.wait_for_selector('#session-note:has-text("Start rejected")')
+    await state("idle")
+    before = sink.releases
+    await click("start")
+    await state("running")
+    assert sink.releases > before
+    assert await first.inner_text("#session-note") == "Start accepted."
+    assert await first.is_disabled("#arm") and await first.is_disabled("#session-start")
+    assert await first.is_disabled("#session-resume") and await first.is_enabled("#session-pause")
+    await first.focus("#surface")
+    await first.keyboard.press("Enter")
+    await first.keyboard.press("a")
+    await first.locator("#surface").click()
+    await click("pause")
+    await state("paused")
+    assert await first.is_disabled("#arm") and await first.is_disabled("#session-pause")
+    assert sink.edges == 0
+    await click("resume")
+    await state("running")
+    before = sink.releases
+    await click("stop")
+    assert await first.inner_text("#session-stop") == "Confirm stop"
+    assert host.relay.session.engine.state == "running"
+    await click("stop")
+    await state("stopped")
+    assert sink.releases > before and not sink.keys and not sink.buttons
+    assert await first.is_enabled("#arm")
+    print("PASS session rejection, role isolation, start, pause, resume and confirmed stop")
+
+    for action in ("session-emergency", "stop"):
+        await click("start")
+        await state("running")
+        before = sink.releases
+        await first.click("#" + action)
+        await state("stopped")
+        assert host.relay.session.engine.state == "stopped"
+        assert sink.releases > before and not sink.keys and not sink.buttons
+    await click("start")
+    await state("running")
+    host.relay.session.engine.crash()
+    await state("fault")
+    assert await first.is_disabled("#arm") and await first.is_disabled("#session-start")
+    assert await viewer.is_disabled("#session-emergency")
+    assert "unexpectedly" in await first.inner_text("#session-error")
+    await click("emergency")
+    await state("stopped")
+    assert not await first.inner_text("#session-error")
+    print("PASS session emergency release, STOP, engine fault and recovery")
 
 
 async def run():
@@ -80,6 +144,7 @@ async def run():
                 assert sink.edges == 0
                 print("PASS independent viewer blocked")
                 await first.bring_to_front()
+                await sessions(first, viewer, host, sink)
                 await first.locator("#arm").click()
                 await first.keyboard.down("a")
                 await first.keyboard.down("a")
@@ -104,6 +169,17 @@ async def run():
                 await viewer.bring_to_front()
                 await viewer.locator("#retry").click()
                 await viewer.wait_for_function("() => document.querySelector('#role').textContent === 'Controller'")
+                await viewer.locator("#arm").click()
+                await viewer.keyboard.down("a")
+                await viewer.locator("#surface").hover()
+                await viewer.mouse.down(button="right")
+                await until(lambda: sink.keys == {"A"} and sink.buttons == {1})
+                before = sink.releases
+                await viewer.locator("#session-emergency").click()
+                await viewer.wait_for_selector('#session-note:has-text("Emergency release accepted")')
+                await until(lambda: not sink.keys and not sink.buttons and sink.releases > before)
+                await viewer.mouse.up(button="right")
+                await viewer.keyboard.up("a")
                 await viewer.locator("#arm").click()
                 await viewer.keyboard.down("ArrowLeft")
                 await until(lambda: sink.keys == {"LEFT"})

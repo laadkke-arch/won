@@ -1,6 +1,6 @@
 # won
 
-An authorized remote adjustment console. A Linux capture host serves a view of a source display and relays manual keyboard and mouse input through a compatible physical HID v2 bridge. A local demo uses synthetic video and in-memory input. No hardware, external bridge package or tunnel is required for the demo.
+An authorized remote console. A capture host serves a view of a source display, relays manual keyboard and mouse input and controls a session engine. The local demo uses synthetic video, in-memory input and a fake session engine. No hardware, external bridge package or tunnel is required for the demo.
 
 ## Open the console as an operator
 
@@ -8,11 +8,19 @@ You only need a modern desktop browser, the current HTTPS address from the captu
 
 1. Open the address and enter the code in the form. Keep the code out of URLs, command history and recordings.
 2. Check **Connected**, your role and the moving image. The first authenticated connection to complete its handshake gets control. Other connections can watch.
-3. Choose **Absolute** or **Relative**, then **Enable input** or **Lock pointer**. Input starts paused. Fullscreen is optional.
-4. **STOP** or **Esc** releases keys and buttons. Confirm **All inputs released**. If video freezes or release is uncertain, stop input and ask the capture host operator to shut down the service and check the bridge.
+3. For manual control, choose **Absolute** or **Relative**, then **Enable input** or **Lock pointer**. For session control, leave manual input paused and choose **Start**. Only the controller can issue commands.
+4. **STOP** or **Esc** interrupts the session and releases keys and buttons. Confirm **All inputs released** and check the session state. If video freezes or release is uncertain, ask the capture host operator to shut down the service and check the bridge.
 5. **Connection → Disconnect** gives up control. A viewer can then select **Reconnect**. **Sign out** ends the browser session.
 
 See [browser controls](web/README.md) and [security and safety limits](SECURITY.md). The source display seat requires no additional software.
+
+## Control a session
+
+The session panel shows the current state, sequence number, command result and latest fault. **Start** requires fresh capture and a working HID sink. It clears manual input before starting. **Pause** keeps the session and its input reservation. **Resume** continues it. Select **Stop** and then **Confirm stop** within five seconds for a normal stop. Wait for **Stopped** before enabling manual input again.
+
+**Emergency release** interrupts any transition immediately, including a stalled start. The existing **STOP** button and **Esc** also interrupt active sessions without confirmation. Leaving the window or losing control stops a session. A fault blocks manual input and new starts. Check the capture host, then use **Emergency release** to confirm a safe stop. A failed HID sink requires a host restart after inspection.
+
+The CLI always uses the fake session engine. It exercises transitions without generating input. A host application can inject a trusted implementation of the [session-engine interface](docs/PROTOCOL.md#session-engine-interface) locally. The console contains no routine implementation or remote adapter loader.
 
 ## Run a local demo
 
@@ -43,7 +51,7 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m server start --fake-capture --fake-hid
 ```
 
-Keep the foreground terminal open. Visit the displayed URL, normally `http://127.0.0.1:8788`, in a browser on the same computer. Pair using the code in that terminal. Check the moving synthetic counter, enable input, and try the held-key and button indicators. Open another tab to see the read-only role. Ctrl+C stops the service. Use `--port 0` to find a free port or `--help` for options.
+Keep the foreground terminal open. Visit the displayed URL, normally `http://127.0.0.1:8788`, in a browser on the same computer. Pair using the code in that terminal. Check the moving synthetic counter, try Start, Pause, Resume and Stop, then enable input and try the held-key and button indicators. Open another tab to see the read-only role. Ctrl+C stops the service. Use `--port 0` to find a free port or `--help` for options.
 
 The service generates a fresh code at startup. It prints the connection details only to an interactive terminal and writes them to `run/connection.txt` in the checkout. Keep this file private. A clean shutdown removes it. After a crash, verify the process has stopped before removing stale connection details.
 
@@ -103,7 +111,7 @@ The supervisor trusts only local addresses and the exact host it receives at reg
 
 ## Roadmap
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the current baseline and next milestones: remote session start/pause/stop control, manual/automatic arbitration, observer bridge and operations/security hardening. For the M2 implementation brief and a ready-to-use starting prompt, see [docs/NEXT_SESSION.md](docs/NEXT_SESSION.md). Keep the repository generic: this project contains only the remote console and its host adapters, not the capture host's local session-engine logic.
+M2 includes remote session control and exclusive input ownership. See the [roadmap](docs/ROADMAP.md) and [next steps](docs/NEXT_SESSION.md) for future work on manual takeover, observation and operations.
 
 ## Test and troubleshoot
 

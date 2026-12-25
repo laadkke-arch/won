@@ -116,6 +116,11 @@ class Capture:
         return dict(width=w, height=h, fps=frame.fps if age < 2000 else 0,
                     frame_age_ms=age, available=age < 2000)
 
+    def ready(self):
+        frame = self.latest
+        return (frame is not None and not self.failed and not self.done.is_set()
+                and frame.age() < 2000)
+
     async def jpeg(self, after, width, quality):
         deadline = time.monotonic() + 3
         while not self.done.is_set() and time.monotonic() < deadline:

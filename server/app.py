@@ -69,11 +69,11 @@ async def send(ws, kind, **fields):
 
 
 class Console:
-    def __init__(self, sink, source=Synthetic, deadman_ms=800):
+    def __init__(self, sink, source=Synthetic, deadman_ms=800, *, engine=None):
         self.auth = Pairing()
         self.public_host = None
-        self.relay = Relay(sink, deadman_ms)
         self.capture = Capture(source)
+        self.relay = Relay(sink, deadman_ms, engine=engine, capture_ready=self.capture.ready)
         self.sockets = {}
         self.streams = set()
         self.errors = 0
@@ -178,7 +178,7 @@ class Console:
                     controller=dict(active=active, available=bool(self.relay.sink) and not self.relay.failed),
                     connections=dict(viewers=len(self.streams), controllers=int(active)),
                     held=dict(keys=keys, mouse_buttons=buttons), deadman_ms=self.relay.deadman_ms,
-                    limits=LIMITS, errors=self.errors)
+                    limits=LIMITS, errors=self.errors, session=self.relay.session.snapshot)
 
     async def state(self, request):
         return web.json_response(self.summary(request[SESSION]))
@@ -262,6 +262,7 @@ class Console:
     async def conversation(self, ws, token, peer):
         budget = Budget()
         ready = controller = False
+        session_seq = -1
         last = next_state = time.monotonic()
         while not ws.closed and self.auth.valid(token):
             now = time.monotonic()
@@ -273,9 +274,11 @@ class Console:
                 break
             if now - last > (10 if ready else 4):
                 break
-            if ready and now >= next_state:
+            if ready and (now >= next_state or self.relay.session.snapshot["seq"] != session_seq):
                 info = self.summary(token)
+                session_seq = info["session"]["seq"]
                 await send(ws, "state", controller=self.relay.owner is peer,
+                           session=info["session"],
                            capture_fps=info["capture"]["fps"], frame_age_ms=info["capture"]["frame_age_ms"],
                            stream_fps=info["stream"]["fps"], held_keys=info["held"]["keys"],
                            held_buttons=info["held"]["mouse_buttons"])
@@ -304,12 +307,19 @@ class Console:
                 controller = await self.relay.call(peer, command) == "controller"
                 ready = True
                 await send(ws, "hello", version=1, ok=True, controller=controller,
-                           limits=LIMITS, deadman_ms=self.relay.deadman_ms)
+                           limits=LIMITS, deadman_ms=self.relay.deadman_ms,
+                           session=self.relay.session.snapshot)
                 continue
             require(kind != "hello")
             if controller:
                 result = await self.relay.call(peer, command)
                 if peer.revoked:
+                    continue
+                if kind == "session" and isinstance(result, dict):
+                    await send(ws, "session_ack", **result, session=self.relay.session.snapshot)
+                    continue
+                if result == "session_active":
+                    await send(ws, "error", code=result, message="Manual input unavailable")
                     continue
                 if result == "key_limit":
                     self.errors += 1
@@ -317,6 +327,12 @@ class Console:
                     await send(ws, "released", reason=result)
                     continue
                 require(result == "ok", "unavailable")
+            elif kind == "session":
+                snapshot = self.relay.session.snapshot
+                await send(ws, "session_ack", id=command[2], command=command[1], ok=False,
+                           reason="read_only", seq=snapshot["seq"], session=snapshot,
+                           at_ms=time.time_ns() // 1_000_000)
+                continue
             elif kind not in ("heartbeat", "ping"):
                 await send(ws, "error", code="read_only", message="Viewer only")
                 continue

@@ -7,7 +7,9 @@ import time
 from concurrent.futures import Future
 from dataclasses import dataclass
 
+from .engine import FakeEngine
 from .protocol import LIMITS
+from .session import Session
 
 log = logging.getLogger("adjust")
 
@@ -15,16 +17,19 @@ log = logging.getLogger("adjust")
 @dataclass(eq=False)
 class Peer:
     revoked: str | None = None
+    last_ack: dict | None = None
 
 
 class Relay:
-    def __init__(self, sink, deadman_ms=800):
+    def __init__(self, sink, deadman_ms=800, *, engine=None, capture_ready=lambda: False):
         self.sink = sink
         self.deadman_ms = deadman_ms
         self.owner = None
         self.held = (0, 0)
         self.failed = False
         self.keys, self.buttons = set(), set()
+        self.session = Session(engine if engine is not None else FakeEngine(),
+                               capture_ready, self._release)
         # Each socket awaits a single call. Reserve additional capacity for
         # simultaneous disconnections, logout and process shutdown.
         self._requests = queue.Queue(4 * LIMITS["sockets"] + 4)
@@ -66,12 +71,37 @@ class Relay:
         if revoke and self.owner:
             self.owner.revoked = revoke
             self.owner = None
+        try:
+            self.session.abort("hid_fault" if revoke == "fault" else None)
+        finally:
+            self._release()
+        log.info("released_%s", revoke or "request")
+
+    def _release(self):
         self.keys.clear()
         self.buttons.clear()
         self.held = (0, 0)
         if self.sink:
             self.sink.release()
-        log.info("released_%s", revoke or "request")
+
+    def _session_command(self, peer, command, command_id, now):
+        previous = peer.last_ack
+        if previous and command_id == previous["id"] and command == previous["command"]:
+            if command != "emergency_release":
+                return previous
+            # An emergency retry must also clear any newly held manual input.
+            if self.session.snapshot["state"] != "fault":
+                self._release()
+                return previous
+        if previous and command_id <= previous["id"] and command != "emergency_release":
+            reason = "id_conflict" if command_id == previous["id"] else "out_of_order"
+        else:
+            reason = self.session.request(command, now)
+        ack = dict(id=command_id, command=command, ok=reason is None, reason=reason,
+                   seq=self.session.snapshot["seq"], at_ms=time.time_ns() // 1_000_000)
+        if not previous or command_id > previous["id"]:
+            peer.last_ack = ack
+        return ack
 
     def _command(self, peer, command, now):
         kind, *args = command
@@ -88,6 +118,12 @@ class Relay:
             self._clear("disconnect")
         elif kind == "release_all":
             self._clear()
+        elif kind == "session":
+            return self._session_command(peer, *args, now)
+        elif kind in ("heartbeat", "ping"):
+            return "ok"
+        elif not self.session.manual_allowed:
+            return "session_active"
         elif kind in ("key", "button"):
             item, down, *point = args
             held = self.keys if kind == "key" else self.buttons
@@ -103,7 +139,7 @@ class Relay:
             self.held = len(self.keys), len(self.buttons)
         elif kind in ("relative", "absolute", "wheel"):
             getattr(self.sink, kind)(*args)
-        elif kind not in ("heartbeat", "ping"):
+        else:
             raise ValueError("bad internal command")
         return "ok"
 
@@ -128,6 +164,7 @@ class Relay:
                 previous = now
                 if self._stopping.is_set():
                     break
+                self.session.tick(now)
                 if pending and pending.set_running_or_notify_cancel():
                     pending.set_result(self._command(peer, command, now))
                 pending = None
@@ -148,7 +185,9 @@ class Relay:
                 try:
                     self._clear("fault" if self.failed else "shutdown")
                 except Exception:
+                    self.failed = True
                     log.error("release_failed")
+                self.session.shutdown(self.failed)
                 try:
                     self.sink.close()
                 except Exception:

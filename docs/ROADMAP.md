@@ -9,29 +9,24 @@ Keep the repository generic: use roles and interfaces (capture host, source disp
 - `server/`: aiohttp loopback service. Pairing-code authentication and HttpOnly session cookie; `/api/pair`, `/api/state`, `/api/logout`, `/stream.mjpg`, `/ws`; single controller/viewer roles; heartbeat/deadman release; synthetic capture and fake HID by default; optional Linux UVC capture and external HID v2 adapter via `HID_V2_*` settings.
 - `web/`: local static pairing page, live stream, absolute/relative pointer, keyboard/mouse/button/wheel controls, STOP/release-all, viewer isolation, quality presets.
 - `scripts/`: host setup/start/status/rotate/stop helpers, optional pinned Cloudflare Quick Tunnel launcher, local fake demo.
-- Tests: 28 server tests, backend Chromium checks, Node logic tests, fixture browser checks; fresh Linux venvs on Python 3.11–3.14; Windows/macOS fake-mode instructions (execution unverified).
-- Verified limits: physical UVC/HID and public tunnel are untested; Windows/macOS runtime is unverified.
+- M2 adds controller-only session commands, state broadcasts, exclusive input ownership, an injectable adapter interface and a fake engine.
+- See [verification](../VERIFICATION.md) for server, Chromium and Node coverage. M2 was tested on Windows with fake devices. Linux and macOS need M2 verification. Physical capture, HID, external engines and public tunnels need separate supervision.
 
 ## Milestones
 
 ### M1 — Baseline (done)
 Remote view + manual keyboard/mouse control + pairing + all-release/deadman safety.
 
-### M2 — Remote session control
-Let the authorized remote controller start, pause, resume, stop and emergency-release a capture-host session through the console without changing the source display seat.
-- **Server control state machine:** states such as `idle`, `starting`, `running`, `paused`, `stopping`, `stopped`, `fault`; commands `start`, `pause`, `resume`, `stop`, `emergency_release`; command IDs/idempotence; explicit acknowledgment or rejection reason; only the active controller may issue commands; state broadcast and snapshot in `/api/state`.
-- **Session-engine adapter:** generic interface on the capture host (in-process service, IPC or subprocess wrapper) with start/stop/timeout, liveness heartbeat, crash/exit detection and an injectable **fake engine** for tests. Keep engine internals outside this repository.
-- **Safety preconditions:** capture/HID health and validated local config before start; reject start while already running; controller disconnect, deadman expiry, capture staleness or HID fault must stop and release all inputs; `emergency_release` always wins.
-- **Web UI:** status banner and Start/Pause/Resume/Stop/Emergency release controls with disabled-state rules, confirmation for destructive actions and visible fault reasons.
-- **Tests:** state-transition matrix, authorization, duplicate/out-of-order commands, engine crash/timeout, controller handover, release-all guarantees and fake-device browser E2E.
+### M2 — Remote session control (done with fake engine)
+The controller can start, pause, resume, stop and emergency-release a capture-host session. Viewers can monitor the sequence and state. The [protocol](PROTOCOL.md#session-control) defines acknowledgements, ordering, transitions and release behavior. The relay excludes manual input until a confirmed stop and monitors capture, sink and engine health. Tests include engine timeout, crash, interrupted transitions, controller handover and browser operation. The CLI uses a fake engine.
 
-### M3 — Manual/automatic arbitration and safety
-- Define ownership between manual controls and the running session engine (for example pause-with-release on manual takeover, or explicit input mode); never mix sources.
-- Global emergency release available in every state and from every authorized view; release is idempotent and verified at the HID sink.
-- Cover stale capture, deadman expiry, HID write failure, engine failure, viewer/controller reconnect and server shutdown.
+### M3 — Manual takeover and safety (future)
+- Evaluate explicit takeover policies beyond M2's exclusive input reservation. Never mix sources.
+- Review emergency permissions and strengthen independent verification of neutral input at the HID sink. Preserve viewer isolation.
+- Extend failure tests to concurrent takeover, reconnect and shutdown.
 - Structured local audit events without secrets; preserve single-controller and session-expiry rules.
 
-### M4 — Observation bridge (capture host local)
+### M4 — Observation bridge (future, capture host local)
 - Generic observer interface on the capture host for pluggable screen-region/countdown signals; concrete regions, templates and thresholds stay in ignored local configuration.
 - Feed sanitized triggers/state to the session engine and expose only health/readiness summaries through authenticated `/api/state`; never save or log frames.
 - Validate local observer config; allow reload only while stopped/paused; synthetic-image tests only in the repository.
@@ -49,16 +44,18 @@ Let the authorized remote controller start, pause, resume, stop and emergency-re
 
 ```text
 server/                 web service, capture relay, control relay, devices, auth, protocol
-  session/              state machine, session-engine adapter, fake engine, safety arbitration
+  session.py            state machine and safety arbitration
+  engine.py             session-engine adapter interface and fake engine
   tests/                unit and fake-device integration tests
 web/                    pairing page, console UI, assets
 scripts/                setup/run/status/rotate/stop, tunnel launcher
 tests_browser/          browser E2E scripts and fixtures
 docs/
   PROTOCOL.md           API, WebSocket and bridge interfaces
-  SECURITY.md           trust boundaries and safety limits
   ROADMAP.md            this plan
-  DEPLOYMENT.md         host setup, configuration, tunnel and cleanup notes
+  NEXT_SESSION.md       next development steps
+SECURITY.md             trust boundaries and safety limits
+VERIFICATION.md         test setup and tested scope
 ```
 
 ## Non-goals and boundaries
@@ -73,5 +70,4 @@ docs/
 
 1. Clone `https://github.com/laadkke-arch/won` and read `README.md`, `SECURITY.md`, `docs/PROTOCOL.md` and this file.
 2. Run the fake-device server tests (`.venv/bin/python -B -m unittest discover -v -s server/tests`) and, where available, browser checks.
-3. Implement **M2** first with a fake session engine and fake HID/capture: state machine, authenticated commands, UI controls, release-all on disconnect/fault and tests.
-4. Proceed to M3 safety/arbitration, then M4 observer bridge and M5 operations/security. Keep all tracked wording generic.
+3. Review [the next steps](NEXT_SESSION.md) before M3. Keep M4 observation and M5 operations work separate.

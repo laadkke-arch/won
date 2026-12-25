@@ -31,7 +31,7 @@ async def receive(ws, kind):
                 return message
 
 
-class Site(unittest.IsolatedAsyncioTestCase):
+class ConsoleCase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.sink = FakeHID()
         self.host = Console(self.sink)
@@ -86,6 +86,8 @@ class Site(unittest.IsolatedAsyncioTestCase):
         await ws.send_json(BUTTON)
         await until(lambda: self.sink.keys == {"A"} and self.sink.buttons == {1})
 
+
+class Site(ConsoleCase):
     async def test_auth_and_allowlisted_assets(self):
         page = await self.get("/")
         self.assertIn('id="pair"', await page.text())
