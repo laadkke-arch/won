@@ -20,8 +20,8 @@ import logging, time
 from server.logs import Handler
 handler = Handler()
 record = logging.LogRecord("adjust", logging.INFO, "", 0, "released_request", (), None)
-# Fill the pipe before the timed burst so there is a single drop interval.
-for i in range(500):
+# Fill the pipe (4 KiB on Windows, 64 KiB on Linux) before the timed burst.
+for i in range(2500):
     handler.handle(record)
 time.sleep(.05)
 start = time.perf_counter()
@@ -70,8 +70,37 @@ handler.drain()
         self.assertGreater(drops, 0)
         records = [json.loads(line) for line in data.splitlines()]
         self.assertTrue(all(set(r) == {"level", "event"} for r in records))
-        self.assertEqual(records.count({"level": "WARNING", "event": "log_dropped"}), 1)
+        warnings = records.count({"level": "WARNING", "event": "log_dropped"})
+        self.assertGreaterEqual(warnings, 1)
+        self.assertLess(warnings, drops)
         self.assertEqual(records[-1]["event"], "stopped")
+
+    def test_single_blocked_interval_reports_once(self):
+        import threading
+        started = threading.Event()
+        release = threading.Event()
+        chunks = []
+
+        def write(fd, chunk):
+            self.assertEqual(fd, 2)
+            if not started.is_set():
+                started.set()
+                release.wait(2)
+            chunks.append(chunk)
+            return len(chunk)
+
+        with patch("server.logs.os.write", write):
+            handler = Handler()
+            record = logging.LogRecord("adjust", logging.INFO, "", 0, "released_request", (), None)
+            handler.handle(record)
+            self.assertTrue(started.wait(1))
+            for _ in range(2000):
+                handler.handle(record)
+            self.assertGreater(handler.dropped, 0)
+            release.set()
+            handler.drain()
+        records = [json.loads(line) for line in b"".join(chunks).splitlines()]
+        self.assertEqual(records.count({"level": "WARNING", "event": "log_dropped"}), 1)
 
     def test_full_pipe_does_not_block_exit(self):
         with subprocess.Popen([sys.executable, "-B", "-c", FLOOD], stdout=subprocess.PIPE,
