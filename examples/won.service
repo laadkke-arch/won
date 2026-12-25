@@ -1,0 +1,19 @@
+# Copy to the user unit directory and edit the installed copy.
+# Replace %h/won with the private checkout if it is elsewhere.
+[Unit]
+Description=won remote console (loopback, fake devices)
+
+[Service]
+Type=exec
+WorkingDirectory=%h/won
+UMask=0077
+NoNewPrivileges=yes
+LimitCORE=0
+# Optional local settings only. Never store pairing material here.
+EnvironmentFile=-%h/.config/won/console.env
+ExecStart=/bin/bash scripts/start.sh --host 127.0.0.1 --port 8788 --fake-capture --fake-hid --deadman-ms 800 --http-limit 24 --http-timeout 5
+StandardInput=null
+StandardOutput=null
+StandardError=journal
+TimeoutStopSec=20s
+Restart=no

@@ -2,6 +2,10 @@
 
 An authorized remote console. A capture host serves a view of a source display, relays manual keyboard and mouse input and controls a session engine. The local demo uses synthetic video, in-memory input and a fake session engine. No hardware, external bridge package or tunnel is required for the demo.
 
+Use the [deployment runbook](docs/DEPLOYMENT.md) for a Linux capture host, the [handoff contract](docs/CAPTURE_HOST_HANDOFF.md) and [adapter guide](docs/HOST_INTEGRATION.md) for local integration, and the [changelog](CHANGELOG.md) for release history.
+
+**Verified with fakes.** Of 84 server tests, Windows passed 80 and skipped four. Linux passed 83 and skipped one. Both passed all 14 Node tests and the offline example. Linux also passed 11 backend and 11 fixture Chromium checks using an external runtime. See [verification](VERIFICATION.md) for the scope and expected skips. Physical delivery, a real session engine, private routing and macOS remain unverified.
+
 ## Open the console as an operator
 
 You only need a modern desktop browser, the current HTTPS address from the capture host operator and a pairing code. If the browser runs on the capture host, you can use the local HTTP address. Loopback addresses always refer to the machine running the browser.
@@ -71,7 +75,7 @@ Windows and macOS instructions cover the local fake demo only. Linux is required
 
 ## Linux capture host
 
-Run from the checkout root. The setup helper creates a project-local environment and installs the dependencies. Use a current Linux kernel with pidfd support for the management scripts.
+Run from the checkout root. The setup helper creates a project-local environment and installs the dependencies. Use a current Linux kernel with pidfd support for the management scripts. The [runbook](docs/DEPLOYMENT.md) covers private settings, the optional [systemd user unit](examples/won.service), log retention, recovery and rollback.
 
 ```sh
 bash scripts/setup.sh
@@ -124,7 +128,7 @@ Registration alone cannot establish end-to-end availability or continued video d
 
 ## Roadmap
 
-M3 adds paused manual takeover and a capture-host integration example. See the [roadmap](docs/ROADMAP.md) and [next steps](docs/NEXT_SESSION.md) for optional read-only health reporting and operations work.
+M1–M3 cover manual control, session transitions and paused takeover. M5 adds operational safeguards, a [fake-device CI workflow template](docs/ci/tests.yml) (publish it as `.github/workflows/tests.yml` via the GitHub web UI or a workflow-scoped credential to enable hosted runs) and deployment guidance. See the [roadmap](docs/ROADMAP.md) and [next steps](docs/NEXT_SESSION.md) for capture host acceptance and optional work.
 
 ## Test and troubleshoot
 

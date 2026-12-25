@@ -1,16 +1,33 @@
 # Verification
 
-## Server and local demo
+## Fake-device CI
 
-Use a fresh project environment as described in the [README](README.md). From the checkout root, run these commands with that environment's Python interpreter.
+The [workflow template](docs/ci/tests.yml) runs one test job in four configurations on pushes, pull requests and manual dispatch once published as `.github/workflows/tests.yml` using the GitHub web UI or a credential with workflow scope. The [matrix](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations) uses Node 24 throughout. Expected counts below come from the local runs in [tested scope](#tested-scope). Hosted results are pending.
+
+| Runner | CPython | Expected server discovery with no external adapter |
+| --- | --- | --- |
+| `ubuntu-latest` | 3.11, 3.13, 3.14 | 84 discovered, 83 passed, one external transport skip |
+| `windows-latest` | 3.13 | 84 discovered, 80 passed, three Linux launcher skips and one external transport skip |
+
+Use a fresh project environment as described in the [README](README.md). Activate it or replace `python` below with its interpreter. From the checkout root, leave `HID_V2_SRC` unset and use the same commands as CI. The workflow also limits OpenBLAS to one thread and checks `os.pidfd_open` on Linux before discovery so the launcher tests must run there.
 
 ```sh
+python -m pip install -r requirements.txt
 python -m pip check
 python -B -m unittest discover -v -s server/tests
 python -B -m examples.local_host
 node --test tests_browser/logic.test.cjs
-python -m server --help
-python -m server start --fake-capture --fake-hid --port 0
+python -B -m server --help
+```
+
+Expect 14 passing Node tests, a clean offline start and stop, successful help output and no dependency conflicts. Investigate unexpected skips. The workflow uses read-only repository access and needs no private settings or devices. Chromium and the interactive demo are separate because they need additional runtime setup or operator interaction.
+
+## Server and local demo
+
+For a supervised loopback smoke test, start the fake console separately.
+
+```sh
+python -B -m server start --fake-capture --fake-hid --port 0
 ```
 
 Open the printed local URL, pair and check that the synthetic counter changes. Enable input, hold a key and check the count. Select STOP and verify release. Connect a second browser to check the read-only role. Disconnect the controller and reconnect the viewer to take over. End the demo with Ctrl+C. The server should remove the connection file and close the listening socket.
@@ -55,9 +72,13 @@ node --test tests_browser/logic.test.cjs
 
 ## Tested scope
 
-- Current safety and operations changes on Windows x64, CPython 3.13.14 and Node 24.23.0. **84 server tests discovered, 80 passed, four skipped** (three Linux/pidfd launcher tests and the optional external transport). The focused CLI, session, safety and offline host run passed 52 of 55 with the three Linux skips. **All 14 Node tests**, the offline example and dependency check passed. The no-tunnel regression exercised the real cleanup path with simulated signals, listener and connection file.
-- Current safety and operations changes on Linux x86-64, CPython 3.14.4 in a fresh project venv. **84 server tests discovered, 83 passed, one optional external transport skipped**; Linux launcher tests including start/rotate/status/stop and the offline tunnel lifecycle passed. The offline example, `pip check` and CLI help passed. **Node 14/14**, backend Chromium **11/11** and fixture Chromium **11/11** passed by reusing an existing private Playwright/Chromium runtime without copying it into the checkout. Fake-mode start/status/pair/API/stream smoke passed; normal stop returned 0, the supervisor exited 0, the connection file was removed and no listener, process or runtime file remained. This run was on the same public commit after the no-tunnel cleanup fix.
-- Repeat the fake suite and browser checks on macOS and re-run them on a clean Linux setup. Playwright/Pillow and the browser runtime are optional and were supplied externally on Linux; they are absent from the Windows checkout. Real devices, neutral delivery, watchdog timing, real external engine integration, supervised private routing and public tunnel connectivity remain unverified. Test physical operation only with separate authorization and local supervision.
+**Static M5 checks.** Two YAML parsers agreed on the workflow. It passed validation against the [GitHub workflow schema](https://www.schemastore.org/github-workflow.json). The four matrix entries, pinned action inputs and test commands were checked. The user unit was parsed locally and its launch arguments matched the CLI's loopback and fake-device defaults.
+
+**Windows rerun for M5** used the existing project environment on Windows x64, CPython 3.13.14 and Node 24.23.0. **84 server tests discovered, 80 passed, four skipped** (three Linux/pidfd launcher tests and the optional external transport). **All 14 Node tests**, the offline example, `pip check` and CLI help passed. The no-tunnel regression exercised cleanup with simulated signals, listener and connection file. The prior focused CLI, session, safety and offline host run passed 52 of 55 with the three Linux skips.
+
+**Prior Linux verification** used Linux x86-64 and CPython 3.14.4 in a fresh project environment after the no-tunnel cleanup fix. **84 server tests discovered, 83 passed, one optional external transport skipped**. Linux launcher tests including start/rotate/status/stop and the offline tunnel lifecycle passed. The offline example, `pip check` and CLI help passed. **Node 14/14**, backend Chromium **11/11** and fixture Chromium **11/11** passed using an existing external Playwright/Chromium runtime. Fake start/status/pair/API/stream checks passed. Normal stop and supervisor exit both returned 0. The connection file was removed and no listener, process or runtime file remained.
+
+**Pending verification.** Review the first GitHub Actions run and test the [user unit and operational procedures](docs/DEPLOYMENT.md) on Linux. Repeat the browser checks with a clean Linux browser setup and run the fake suite and browser checks on macOS. The optional browser runtime was absent for the Windows rerun. Real devices, neutral delivery, watchdog timing, external engine integration, supervised private routing and public tunnel connectivity remain unverified. Physical checks require separate authorization and local supervision.
 
 ### Earlier runs
 
