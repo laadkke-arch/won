@@ -9,7 +9,21 @@ Use this console only with authorization and local supervision. A paired operato
 - A new 12-character code comes from the system random source on each start or rotation. A successful constant-time comparison issues a random 256-bit session cookie, HttpOnly, SameSite Strict, path /, Secure with HTTPS. Sessions expire after eight hours or end on logout, rotation or restart. Rotate immediately if the address or code may have leaked. Rotation revokes all paired browsers.
 - Only five pairing requests per source are accepted per rolling minute. Address buckets are bounded to 512, with at most 64 active sessions. Changing sources can still create load. The service is intended for limited access.
 - Pairing and logout require same-origin JSON and a body of at most 1024 bytes. The server also verifies the WebSocket Origin and authentication before upgrade, checks the live session, limits messages and enforces one controller. See the [OWASP WebSocket security guidance](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html).
-- The server serves only two local assets and the selected HTML page. Responses use no-store, a restrictive CSP, no-referrer, nosniff, same-origin resource policy and framing restrictions. On POSIX systems the private `run/` directory has mode 0700, with mode 0600 for the connection and lock files. On Windows use a directory with an access control list restricted to your account. The connection file is replaced atomically. Structured logging omits credentials, addresses, input payloads and frames. Do not capture terminal output or enable request tracing.
+- The server serves only allowlisted local assets and the selected HTML page. Responses use no-store, a restrictive CSP, no-referrer, nosniff, same-origin resource policy and framing restrictions. On POSIX systems the private `run/` directory has mode 0700, with mode 0600 for the connection and lock files. On Windows use a directory with an access control list restricted to your account. The connection file is replaced atomically. Structured logging omits credentials, addresses, input payloads and frames. Do not capture terminal output or enable request tracing.
+
+## Local HTTPS proxy
+
+Linux `start --public-host NAME` accepts one DNS name with at least two labels. The service still listens only on loopback. Terminate TLS on port 443 with a trusted certificate, preserve the exact Host, and **overwrite** client input with one `X-Forwarded-Proto: https` header. Never append to a supplied header. Reject plain HTTP, pass WebSocket upgrades, set idle timeouts above 10 seconds and disable caching and buffering of `/stream.mjpg`. Restrict access at the edge. All local processes able to contact the service are inside this trust boundary.
+
+Requests through that name share five pairing attempts per minute. Forwarded address headers, including `CF-Connecting-IP`, do not select a bucket in proxy mode. Direct loopback pairing has its own bucket. The managed tunnel retains its original address handling and 512-source cap. Exhausting that cap can block a new direct source in tunnel mode.
+
+The CLI queues up to 1024 event lines and drops excess lines under backpressure. A later `log_dropped` warning signals loss. Shutdown waits up to one second for the writer. Logs cannot establish that a release happened. The optional `--lifeline-stdin` flag requests normal shutdown at EOF or a descriptor error. Input bytes carry no commands.
+
+## Operator app and typing
+
+Use trusted capture hosts. An untrusted page can misrepresent its state or a command outcome. The [operator app](desktop/README.md) isolates the page in a fresh memory partition and limits navigation, requests, permissions and bridge commands. Closing the view drops the socket. A timeout, an observed state on a legacy host, a successful host write and engine completion are distinct outcomes. Verify physical effects independently.
+
+Profiles contain nicknames, origins and preferences in the operator account. Protect the account and review saved names. Temporary tunnel addresses are one-time only. Pair on the host page. Never put sensitive data into the ASCII helper. The page converts it locally, but key sequences can reveal the text to the capture host and can act on whichever field currently has focus on the source display. Review line breaks and tabs before typing.
 
 ## Release behavior
 

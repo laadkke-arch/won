@@ -1,6 +1,6 @@
 # Roadmap — remote console
 
-This repository supplies the remote console, capture and control relays, browser client, scripts, tests and operating documentation. A separate trusted capture host application supplies its local session engine and coordinates device ownership. The operator needs a browser. The source display seat uses existing display and HID connections.
+This repository supplies the remote console, capture and control relays, browser client, optional desktop operator app, scripts, tests and operating documentation. A separate trusted capture host application supplies its local session engine and coordinates device ownership. The source display seat uses existing display and HID connections.
 
 ## Current baseline
 
@@ -25,13 +25,15 @@ The controller can start, pause, resume, stop and emergency-release a capture-ho
 - Keep observation and any signals to the engine inside the capture host application. Reuse the sole capture owner. Keep analysis code and configuration outside the console.
 - If needed, define a small read-only health interface for readiness, freshness and bounded fault codes. Test it with synthetic status values. Expose at most an authenticated summary. Give it no command or HID authority.
 
-### M5 — Operations and security hardening (future)
+### M5 — Operations and security hardening (partial)
+- Implemented bounded CLI logging, a parent lifeline for the demo, explicit HTTPS proxy trust and a separate proxy pairing bucket. The desktop app uses isolated in-memory views and validates its small set of bridge messages.
 - Validate console settings, readiness checks, safe restart and cleanup. Keep deployment values and service credentials private. Audit transitions and release failures with fixed event codes and bounded retention.
 - Regression-test existing pairing limits, expiry, rotation, origin checks and viewer isolation. Review proxy trust and recovery procedures.
 - Run fake-mode CI and browser checks across supported environments. Document dependency compatibility, release changes and license decisions.
 
-### M6 — Optional polish
-- Reconnect UX, viewer-only sharing, improved relative-pointer/fullscreen behavior, stream aspect/quality presets, localized labels, metrics counters and operator-friendly troubleshooting.
+### M6 — Operator controls (partial)
+- Implemented optional host-paced keys, guarded ASCII typing, viewport and quality presets, telemetry, alerts, redacted diagnostics, desktop profiles, reconnect and STOP controls. See the [v3 design](ARCHITECTURE_SPEC.md) and [operator app guide](../desktop/README.md).
+- Further work includes viewer-only sharing, localized labels, Linux and macOS verification, packaging review and a license decision before distribution. The host still admits sessions based on capture freshness and uses the M3 controller deadline.
 
 ## Repository layout
 
@@ -41,6 +43,7 @@ server/                 web service, capture relay, control relay, devices, auth
   engine.py             session-engine adapter interface and fake engine
   tests/                unit and fake-device integration tests
 web/                    pairing page, console UI, assets
+desktop/                Electron operator app, profiles, demo launcher and tests
 scripts/                setup/run/status/rotate/stop, tunnel launcher
 tests_browser/          browser E2E scripts and fixtures
 examples/local_host.py  offline host composition with one memory-only writer

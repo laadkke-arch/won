@@ -8,6 +8,7 @@ All UI assets are local to the capture host. All routes use the same origin. The
 | --- | --- |
 | `GET /` | Pairing page before authentication, console after pairing |
 | `GET /assets/app.js` and `GET /assets/style.css` | Public local assets |
+| `GET /assets/keys.js`, `hud.js`, `diag.js`, `bridge.js` under the same prefix | Optional operator controls |
 | `POST /api/pair` | JSON object containing only a string field named `code`. Success returns `{"ok":true}` and a session cookie |
 | `GET /api/state` | Authenticated health, telemetry and session snapshot |
 | `GET /stream.mjpg` | Authenticated multipart JPEG stream |
@@ -48,10 +49,33 @@ Use JSON text messages up to 8 KiB. Send `{"type":"hello","client":"adjust","ver
 | `wheel` | Integer `delta` from −10 to 10 |
 | `release_all` | No additional fields. Interrupts an active session, clears held input and retains the controller slot |
 | `session` | `command` and `id` as specified below |
+| `key_sequence` | Optional host-paced manual keys, only if advertised on this socket |
 
 The server emits `state` about twice per second with a per-socket controller flag, capture_fps, stream_fps, frame_age_ms, held_keys and held_buttons. A `released` message carries a reason. An `error` has a code and generic message. Read-only events cannot release another controller's input. Invalid commands can close the connection. Duplicate input edges are ignored. The cap is six simultaneous keys including modifiers.
 
 The control thread owns the sink and checks deadlines independently of HTTP and encoding. A disconnect, protocol error, logout, shutdown or expired session requests release. Controller silence for 800 ms by default revokes control before the release write. Held counters clear only after successful sink release. A blocked write cannot produce `released`. A failed write disables the sink. The `--deadman-ms` range is 250–2000. A delayed tick of at least 110 ms also revokes control once the relay can run again. The transport should use a 40 ms heartbeat and a 120 ms bridge watchdog. Verify the actual device separately.
+
+## Optional host-paced manual keys
+
+The client hello stays exactly `{"type":"hello","client":"adjust","version":1}`. An enhanced host adds top-level `features` to the authenticated state and its hello. Missing means no extensions. With manual HID off, the list is empty and there is no `sequence`. With a sink the host advertises the following members.
+
+```json
+{"features":["key_sequence"],"sequence":{"steps":32,"keys":4,"hold_min_ms":16,"hold_max_ms":250,"hold_default_ms":30,"gap_min_ms":16,"gap_max_ms":250,"gap_default_ms":16,"stagger_ms":8,"duration_ms":4000}}
+```
+
+Wait for the host hello on **each** socket before sending the new type. Only sockets using this extension receive its replies. Session IDs and snapshots are unchanged.
+
+```json
+{"type":"key_sequence","id":7,"steps":[["ControlLeft","AltLeft","Delete"]],"hold_ms":50}
+{"type":"sequence_ack","id":7,"ok":true,"duration_ms":98}
+{"type":"sequence_done","id":7,"ok":true,"steps_done":1}
+```
+
+Use an integer correlation ID from 1 through 2^53−1. It is echoed only. Supply 1–32 steps of 1–4 distinct supported key codes each. Optional integer hold and gap values are 16–250 ms, defaulting to 30 and 16. The sum of `hold_ms + gap_ms + 16 × (keys − 1)` over steps must be at most 4000 ms. Invalid shapes, extra members and bad bounds cause a protocol error. An unknown code gives `unsupported_key`.
+
+Only the controller in stable idle or stopped can send a sequence. Viewers get `read_only`, and other session states give `session_active`. A running sequence or an undelivered result gives a negative `sequence_ack` with reason `busy`. Existing manual holds give `input_held`. On acceptance the relay presses in order and releases in reverse, staggering edges by at least 8 ms. The hold precedes the first up edge and the gap follows the last, including the final step. The relay never catches up by shortening a delay. Edges do not renew the deadman.
+
+Pointer motion is discarded during execution. A manual key, mouse button or wheel aborts with reason `input`, clears holds and discards the triggering event. All release paths, including accepted start and emergency, abort with reason `released`. A negative `sequence_done` counts fully completed steps. Accept either order relative to `released`. A sink failure closes control through the existing fault path. Continue heartbeats and close the socket on a missing result after `2 × duration_ms + 2000` ms. Never retry or resume a sequence.
 
 ## Session control
 

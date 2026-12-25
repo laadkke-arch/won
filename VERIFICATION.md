@@ -8,7 +8,7 @@ Use a fresh project environment as described in the [README](README.md). From th
 python -m pip check
 python -B -m unittest discover -v -s server/tests
 python -B -m examples.local_host
-node --test tests_browser/logic.test.cjs
+node --test "tests_browser/*.test.cjs"
 python -m server --help
 python -m server start --fake-capture --fake-hid --port 0
 ```
@@ -31,6 +31,7 @@ The helper scripts target Linux x86-64 with Bash and Python 3.11–3.14. Run `ba
 bash tests_browser/setup.sh
 bash scripts/test_browser.sh
 bash tests_browser/run.sh
+bash scripts/test_browser_extras.sh
 ```
 
 The first test command starts the real server implementation with synthetic capture, fake engine and fake sink. It checks browser pairing, decoded motion, keyboard, button, pointer and wheel effects, viewer isolation, disconnect release, takeover, STOP, sign-out and teardown. It also checks session commands, rejection, confirmed stop, emergency release, engine failure, fault recovery and the sink's release count. The second runs Node logic tests and Chromium checks against a separate loopback fixture for browser behavior such as reconnects and focus loss.
@@ -45,13 +46,38 @@ $env:PLAYWRIGHT_PACKAGES = Join-Path $PWD '.venv/Lib/site-packages'
 .\.venv\Scripts\python.exe -m pip install playwright==1.66.1 pillow==13.0.0
 .\.venv\Scripts\python.exe -m playwright install chromium --only-shell
 .\.venv\Scripts\python.exe -B -m server.tests.browser
-node --test tests_browser/logic.test.cjs
+node --test "tests_browser/*.test.cjs"
 .\.venv\Scripts\python.exe -B tests_browser/audit.py
+.\.venv\Scripts\python.exe -B -m server.tests.browser_extras
 ```
+
+The extras runner checks feature-gated loading, combo ordering and timing, paste conversion and cancellation, role and session restrictions, viewport mapping, HUD and alert states, redacted export and storage. It uses synthetic capture and an in-memory HID sink.
+
+## Desktop operator app
+
+After Python setup, stop any local host in this checkout. Run on an interactive Windows desktop with Git history containing `a721010`. The compatibility test extracts its original server and web files to a temporary directory. The app uses separate temporary user data directories. The tests open desktop windows and register the app shortcut during execution.
+
+```powershell
+cd desktop
+npm.cmd ci
+npm.cmd run setup
+npm.cmd test
+node --test tests/lint-security.test.cjs
+npm.cmd run test:e2e
+npm.cmd audit
+cd ..
+```
+
+The standalone security lint is also included in `npm.cmd test`. The real Electron suite includes a 60-second demo, controller and viewer roles, a simulated lock, paired and legacy STOP feedback, timeout and second-press fallback, stale status, navigation and permission denials, focus loss, compact mode, renderer recovery, one-dialog diagnostics and normal and abrupt parent shutdown. The test harness drops bridge replies or status in main to exercise missing messages. It simulates the shortcut callback and screen lock. It substitutes a save destination for the native dialog and verifies the actual JSON file.
+
+For a manual pass, verify the global shortcut with the app in the background, tray behavior, native save dialog, lock and suspend on the target laptop. Check feedback after a failed release and have an independent stop path ready for any authorized physical test.
 
 ## Tested scope
 
+- v3 on Windows 11 x64, CPython 3.13.17, Node 24.23.0, Electron 45.8.2 and Playwright 1.66.1. Server discovery ran 95 tests with 91 passes and four expected skips (three Linux launcher cases and the optional external HID adapter). The dependency check and offline host example passed. All 15 Node web tests passed. Chromium 161 passed 11 real-host checks, 11 fixture checks and eight extras checks. Desktop testing passed 13 unit and security checks, including all four security lint cases, and 11 real Electron end-to-end tests. The npm audit reported zero vulnerabilities. The original test files and protected host code are unchanged from `a721010`.
+- Windows-specific findings included an uninitialized optional tunnel reader during normal shutdown, the first byte of the Windows lock file being exclusively locked, and a need to isolate the demo launcher from the parent's Windows process job so the lifeline can clean up. The desktop app explicitly transfers focus away from the console on window blur, minimize and hide. The minimize test checked page blur and status within 300 ms.
+- This pass did not run Linux or macOS, Linux management scripts, a live TLS proxy or tunnel, physical capture or HID equipment, a real session engine, physical shortcut presses, a real OS lock or suspend, or packaged builds. Re-run both original Chromium suites on Linux or CI before merge. Device tests require separate local supervision and independent physical verification.
 - M3 on Windows x64, CPython 3.13.14. Server discovery passed 65 of 69 tests. Three Linux launcher tests and the optional external transport test skipped. All nine Node logic tests, the offline host example and the dependency check passed. The Chromium checks were extended but could not run here. Both runners reported `ModuleNotFoundError: No module named 'playwright'` and the project browser runtime was absent.
 - M2 on Windows x64, CPython 3.13.14, fresh environment. Server discovery passed 44 of 48 tests and skipped three Linux launcher tests and the optional external transport test. The session suite exercised both bridge links with in-memory ports and simulated a failed write. Chromium passed ten backend and eleven fixture checks. Node passed seven logic tests.
 - The earlier manual-control baseline passed 28 server tests on Linux x86-64 with CPython 3.11–3.14, plus a separate in-memory transport check, eight backend Chromium checks, seven Node tests and eleven fixture checks. M2 needs a fresh Linux run. macOS execution remains unverified.
-- Fake holds and memory-port writes verify software ordering and attempted release. They cannot establish physical neutral state, driver timing or watchdog operation. M3 still needs Chromium, Linux and macOS checks. Physical input, live capture, external engine integration and public tunnel connectivity require separate supervised verification.
+- Fake holds and memory-port writes verify software ordering and attempted release. They cannot establish physical neutral state, driver timing or watchdog operation.

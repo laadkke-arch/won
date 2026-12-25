@@ -1,0 +1,46 @@
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+:root { color-scheme: dark; background: #0d1117; color: #eff5fa; font: 14px/1.4 system-ui, sans-serif }
+body, h1, h2, p { margin: 0 }
+h1 { font-size: 30px; letter-spacing: -.04em }
+h2 { font-size: 17px; margin-bottom: 14px }
+header { background: #161d26; height: 94px; padding: 6px 16px; border-bottom: 1px solid #354253 }
+.row, nav, .intro, article, .check { display: flex; gap: 8px; align-items: center }
+.status { flex: 1; min-width: 0; font-size: 13px; overflow-wrap: anywhere }
+#state { margin-left: 10px; color: #a9b6c7 }
+#role { color: #6ee6c2 }
+button, input, select {
+  background: #1b2430; color: inherit; border: 1px solid #394759;
+  border-radius: 7px; padding: 8px 10px; font: inherit;
+}
+button { font-weight: 600; cursor: pointer }
+button:hover { border-color: #6ee6c2 }
+button:disabled { opacity: .6; cursor: default }
+#stop, .primary { border: 0; background: #6ee6c2; color: #081f1a; font-weight: 700 }
+#stop { min-width: 118px; background: #ff847d; color: #300504; font-size: 16px }
+#stop:disabled { background: #394759; color: #eff5fa; font-size: 13px }
+#report, #detail { font-size: 12px; color: #ffcf97; margin-top: 3px }
+p, #detail { color: #a9b6c7 }
+main { max-width: 1100px; margin: auto; padding: 36px 30px }
+.intro { gap: 18px; margin-bottom: 30px }
+.mark { color: #6ee6c2; font-size: 52px; line-height: 1 }
+.columns, .grid { display: grid; gap: 30px; grid-template-columns: 1.2fr 1fr }
+.grid { gap: 0 16px; grid-template-columns: 1fr 1fr }
+form, article { padding: 24px; border: 1px solid #2e3948; border-radius: 14px; background: #161d26 }
+article { gap: 12px; padding: 18px; margin-bottom: 10px; flex-wrap: wrap }
+article div { flex: 1; min-width: 120px; overflow-wrap: anywhere }
+article p, .hint { font-size: 13px; margin-top: 4px }
+.hint { margin-top: 24px }
+kbd { background: #1b2430; padding: 3px 5px; border-radius: 4px }
+label { display: block; color: #c0ccdb; margin: 10px 0; font-size: 13px }
+input:not([type=checkbox]), select { display: block; width: 100%; margin-top: 5px; background: #0d1117 }
+#once { background: transparent; color: #6ee6c2; border: 0; padding: 0; font-size: 13px }
+#error { color: #ffaaa4; margin-block: 12px }
+@media (max-width: 880px) {
+  .columns { grid-template-columns: 1fr }
+  header { padding-inline: 8px }
+  nav, .row { gap: 4px }
+  header button { font-size: 12px; padding: 6px }
+  #state { display: block; margin: 0; font-size: 11px }
+  #stop { min-width: 75px; max-width: 150px }
+}

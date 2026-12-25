@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Remote Console</title>
+  <link rel="stylesheet" href="/shell.css">
+  <script defer src="/shell.js"></script>
+</head>
+<body>
+  <header>
+    <div class="row">
+      <div class="status"><b id="role">Not connected</b><span id="state"></span></div>
+      <nav id="actions" hidden>
+        <button id="export">Diagnostics</button>
+        <button id="compact" title="Watch only · Ctrl+Shift+M">Compact</button>
+        <button id="full" title="F11">Fullscreen</button>
+        <button id="disconnect">Disconnect</button>
+      </nav>
+      <button id="stop" disabled>Not connected</button>
+    </div>
+    <div id="report" role="status"></div>
+    <div id="detail"></div>
+  </header>
+  <main>
+    <section class="intro">
+      <div class="mark" aria-hidden="true">◎</div>
+      <div><h1>Remote Console</h1><p>Choose a capture host or try the local demo.</p></div>
+    </section>
+    <div class="columns">
+      <section>
+        <h2>Capture hosts</h2>
+        <div id="hosts"></div>
+        <article>
+          <div><strong>Local demo (fake devices)</strong><p id="demo-info">Synthetic video and simulated input</p></div>
+          <button id="demo">Start demo</button>
+        </article>
+        <button id="retry" hidden>Reconnect</button>
+        <p class="hint">STOP shortcut &nbsp; <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd></p>
+      </section>
+      <form autocomplete="off">
+        <h2 id="heading">Add a host</h2>
+        <label>Host URL<input type="url" id="url" required placeholder="https://console.example.net" maxlength="2048"></label>
+        <button type="button" id="once">Open once without saving</button>
+        <label>Nickname<input id="nickname" maxlength="40" required placeholder="Bench host"></label>
+        <div class="grid">
+          <label>Transport<select id="transport"><option value="other">Other</option><option value="tailscale">Tailscale</option><option value="lan_https">LAN HTTPS</option><option value="local">Local</option></select></label>
+          <label>Screen lock<select id="lock_action"><option value="pause">Pause</option><option value="stop">Stop</option><option value="disconnect">Disconnect</option></select></label>
+          <label>Quality<select id="quality"><option>medium</option><option>low</option><option>high</option><option>saver</option><option>sharp</option></select></label>
+          <label>Viewport<select id="view"><option value="fit">Fit</option><option value="actual">1:1</option><option value="fill">Fill</option></select></label>
+          <label>Pointer<select id="pointer"><option value="abs">Absolute</option><option value="rel">Relative</option></select></label>
+          <label class="check"><input type="checkbox" id="hud"> Show HUD</label>
+        </div>
+        <label class="check"><input type="checkbox" id="sound"> Alert sound (activate on the console)</label>
+        <div class="row"><button class="primary" id="save">Save host</button><button type="reset">Clear</button></div>
+      </form>
+    </div>
+    <p id="error" role="alert"></p>
+  </main>
+</body>
+</html>

@@ -33,8 +33,21 @@ Check the three modes separately. **Manual physical** means browser input reache
 | Low | 854 px | 12 fps | 60% |
 | Medium (default) | 1280 px | 20 fps | 75% |
 | High | 1920 px | 25 fps | 85% |
+| Saver | 640 px | 8 fps | 50% |
+| Sharp | 1920 px | 12 fps | 90% |
 
 The host can limit the delivered resolution or rate. Capture and stream rates and frame age come from the host. RTT measures a WebSocket ping round trip. Held counts reflect this tab. Check visible motion as well as these readings, since the browser can show a delayed image.
+
+## Optional controls
+
+The browser loads the extra scripts only when the capture host advertises a features list. Special keys and typing also require `key_sequence` in this socket's host hello. There is no storage or setup for these controls. A reload resets browser preferences.
+
+- **Special keys** sends one host-paced combination. Available to the controller in stable Idle or Stopped with fresh video and a confirmed host release, including while ordinary key forwarding is paused. Release any held keys or buttons first. The remote Esc button types Escape. Your physical Esc remains a local STOP.
+- **Paste text…** pauses ordinary forwarding. Paste into the empty dialog with the usual keyboard shortcut. Review the count, lines and estimated duration before choosing **Type on source display**. Only printable ASCII, tabs and line breaks are supported, up to 1024 characters after newline normalization. The helper assumes a US keyboard and Caps Lock off. Tab moves focus and Enter may submit a form. Never paste sensitive text.
+- Typing uses key codes in groups of at most 32 characters, with one group in flight. Cancel, Esc or STOP interrupts typing. A lost connection, blur, hidden page, session start or stale video also stops it. Check the source display for partial input before retrying yourself. The page never automatically retries or resumes a group.
+- **Fit** shows the entire frame. **1:1** avoids enlargement. **Fill** crops equally on opposite sides, so absolute pointer input cannot reach cropped margins. Changing the viewport pauses live input.
+- **HUD** shows host counts, role, session, the last release status, modes and live timing. The footer counts local input. The independent fault, offline and stale-video indicators have optional sound. Enable sound by clicking **Alert sound**. A new alert plays two short tones.
+- **Save diagnostics** downloads a redacted JSON snapshot with metrics and up to 50 state transitions. It omits addresses, credentials, input content and frames. Inside the [operator app](../desktop/README.md), use **Diagnostics** on the strip.
 
 ## Troubleshooting
 

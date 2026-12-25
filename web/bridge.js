@@ -32,8 +32,8 @@ const ConsoleBridge = (() => {
     }
     const sound = get("alert-sound");
     if (typeof args.sound === "boolean" && sound) {
-      // Only a trusted operator click may start audio.
-      if (!args.sound && sound.checked) sound.click();
+      // The preference may arm alerts, but only a trusted gesture starts audio.
+      if (args.sound !== sound.checked) sound.click();
       if (sound.checked === args.sound) applied.push("sound");
     }
     return {ok: true, applied};
@@ -55,7 +55,7 @@ const ConsoleBridge = (() => {
     let n = 0, last;
     function publish(force) {
       const s = core.state(), alert = typeof ConsoleHud === "object" ? ConsoleHud.alert : "none";
-      const key = [s.link, s.controller, s.session?.state, s.session?.pending, s.release_status, alert].join("/");
+      const key = [s.link, s.controller, s.session?.state, s.session?.pending, s.release_status, s.input, alert].join("/");
       if (force || key !== last) {
         last = key;
         shell.publish(status(s, ++n, alert));

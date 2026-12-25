@@ -4,7 +4,7 @@ An authorized remote console. A capture host serves a view of a source display, 
 
 ## Open the console as an operator
 
-You only need a modern desktop browser, the current HTTPS address from the capture host operator and a pairing code. If the browser runs on the capture host, you can use the local HTTP address. Loopback addresses always refer to the machine running the browser.
+Use a modern desktop browser or the optional [operator app](desktop/README.md), the current HTTPS address from the capture host operator and a pairing code. If the browser runs on the capture host, you can use the local HTTP address. Loopback addresses always refer to the machine running the browser.
 
 1. Open the address and enter the code in the form. Keep the code out of URLs, command history and recordings.
 2. Check **Connected**, your role, the moving image and the capture, manual HID and engine modes. **Manual physical** allows real manual input even with a fake engine. Verify any **local** mode with the capture host operator. The first eligible authenticated handshake gets control. Other connections can watch.
@@ -13,6 +13,21 @@ You only need a modern desktop browser, the current HTTPS address from the captu
 5. **Connection → Disconnect** gives up control. A viewer can then select **Reconnect**. **Sign out** ends the browser session.
 
 See [browser controls](web/README.md) and [security and safety limits](SECURITY.md). The source display seat requires no additional software.
+
+### Operator tools
+
+The browser needs no installation. On an enhanced capture host, the display toolbar adds Fit, 1:1 and Fill, a telemetry HUD, optional alert tones and a redacted JSON export. A controller with fresh video and manual authority can use the special key buttons or review and type up to 1024 ASCII characters. These controls send real key codes even while ordinary keyboard forwarding is paused. Verify the source display and keyboard layout first. Esc or STOP cancels typing.
+
+The [Windows operator app](desktop/README.md) adds saved host profiles, a STOP strip, a tray menu, a global shortcut and a local fake demo. After preparing the Python environment below, use these commands from the checkout root in PowerShell.
+
+```powershell
+cd desktop
+npm.cmd ci
+npm.cmd run setup
+npm.cmd start
+```
+
+Choose **Local demo (fake devices)** with the standalone server stopped. The app can also open an older M3 host. The page adapter labels observed host state separately from an acknowledged command.
 
 ## Control a session
 
@@ -113,7 +128,9 @@ A Quick Tunnel makes the pairing page public. Use it only for a short supervised
 3. Give the authorized operator the address and send the code separately over a private channel. Verify motion, STOP, disconnect and sign-out in fake mode. Stop the supervisor with Ctrl+C or `bash scripts/stop.sh`.
 4. For separately authorized physical operation, configure and check the bridge first. Use `bash scripts/run_remote.sh --uvc --real-hid`. Stop immediately after use.
 
-The supervisor trusts only local addresses and the exact host it receives at registration. A separately managed proxy needs explicit trust configuration.
+### Local HTTPS proxy on Linux
+
+Use `bash scripts/start.sh --public-host console.example.net --fake-capture --fake-hid` with the DNS name of a trusted local HTTPS front on port 443. Keep the service on loopback. Follow the [proxy configuration](SECURITY.md#local-https-proxy) before sharing the address. The proxy and temporary tunnel options are mutually exclusive.
 
 ## Roadmap
 

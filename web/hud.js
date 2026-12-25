@@ -32,8 +32,8 @@ const ConsoleHud = (() => {
         oscillator.stop(start + .13);
       }
     }
-    sound.addEventListener("click", event => {
-      if (event.isTrusted && sound.checked) {
+    document.addEventListener("click", event => {
+      if (event.isTrusted && sound.checked && audio?.state !== "running") {
         audio ??= new AudioContext();
         audio.resume().catch(() => { sound.checked = false; });
       }
