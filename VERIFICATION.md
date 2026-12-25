@@ -2,12 +2,12 @@
 
 ## Fake-device CI
 
-The [workflow template](docs/ci/tests.yml) runs one test job in four configurations on pushes, pull requests and manual dispatch once published as `.github/workflows/tests.yml` using the GitHub web UI or a credential with workflow scope. The [matrix](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations) uses Node 24 throughout. Expected counts below come from the local runs in [tested scope](#tested-scope). Hosted results are pending.
+The [workflow](.github/workflows/tests.yml) (mirrored in [docs/ci/tests.yml](docs/ci/tests.yml)) runs one test job in four configurations on pushes, pull requests and manual dispatch. The [matrix](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations) uses Node 24 throughout. Expected counts below match the hosted GitHub Actions runs on `won-operator-app` (`bbbdce1`).
 
 | Runner | CPython | Expected server discovery with no external adapter |
 | --- | --- | --- |
-| `ubuntu-latest` | 3.11, 3.13, 3.14 | 115 discovered, 114 passed, one external transport skip |
-| `windows-latest` | 3.13 | 115 discovered, 111 passed, three Linux launcher skips and one external transport skip |
+| `ubuntu-latest` | 3.11, 3.13, 3.14 | 116 discovered, 115 passed, one external transport skip |
+| `windows-latest` | 3.13 | 116 discovered, 112 passed, three Linux launcher skips and one external transport skip |
 
 Use a fresh project environment as described in the [README](README.md). Activate it or replace `python` below with its interpreter. From the checkout root, leave `HID_V2_SRC` unset and use the same commands as CI. The workflow also limits OpenBLAS to one thread and checks `os.pidfd_open` on Linux before discovery so the launcher tests must run there.
 
@@ -17,10 +17,11 @@ python -m pip check
 python -B -m unittest discover -v -s server/tests
 python -B -m examples.local_host
 node --test "tests_browser/*.test.cjs"
+node --test "desktop/tests/*.test.cjs"
 python -B -m server --help
 ```
 
-Expect 20 passing Node tests, a clean offline start and stop, successful help output and no dependency conflicts. Investigate unexpected skips. The workflow uses read-only repository access and needs no private settings or devices. Chromium, the Electron operator app suite and the interactive demo are separate because they need additional runtime setup or operator interaction.
+Expect 20 passing web Node tests, 13 passing desktop unit/security lint tests, a clean offline start and stop, successful help output and no dependency conflicts. Investigate unexpected skips. The workflow uses read-only repository access and needs no private settings or devices. Chromium, the Electron end-to-end suite and the interactive demo are separate because they need additional runtime setup or operator interaction.
 
 ## Server and local demo
 
@@ -97,12 +98,12 @@ For a manual pass, verify the global shortcut with the app in the background, tr
 
 ## Tested scope
 
-### Operator app and v3 additions (after merging `8292d50`)
+### Operator app and v3 additions (after merging `8292d50` and enabling hosted CI)
 
-- Windows 11 x64, CPython 3.13.17, Node 24.23.0, Electron 45.8.2 and Playwright 1.66.1. Server discovery ran **115 tests with 111 passes and four expected skips** (three Linux launcher cases and the optional external HID adapter). The dependency check and offline host example passed. All **20 Node web tests** passed. Chromium 161 passed **11 real-host, 11 fixture and 10 extras checks**.
-- Desktop testing passed **13 unit and security checks**, including the four security lint cases, and **14 real Electron end-to-end tests** (including compact-mode touch/wheel blocking across reloads and safe disposal during STOP). The separate lint run passed all four cases. The npm audit reported zero vulnerabilities. The frozen host and test files match `origin/main`. See [final verification](docs/FINAL_VERIFICATION.md) for the independent audit record.
-- Windows-specific findings included an uninitialized optional tunnel reader during normal shutdown, the first byte of the Windows lock file being exclusively locked, and a need to isolate the demo launcher from the parent's Windows process job so the lifeline can clean up. The desktop app explicitly transfers focus away from the console on window blur, minimize and hide. The minimize test checked page blur and status within 300 ms.
-- This pass did not run Linux or macOS, Linux management scripts, a live TLS proxy or tunnel, physical capture or HID equipment, a real session engine, a physical touchscreen, physical shortcut presses, a real OS lock or suspend, or packaged builds. Re-run both original Chromium suites on Linux or CI before merge. Device tests require separate local supervision and independent physical verification.
+- **Hosted GitHub Actions (`bbbdce1`, PR #1):** all four matrix jobs passed (`ubuntu-latest` Python 3.11, 3.13 and 3.14 each passed **115 of 116** server tests with 1 optional external HID skip, `os.pidfd_open` check, `examples.local_host`, `pip check`, **20/20** web Node tests, **13/13** desktop unit/security lint tests and CLI help; `windows-latest` Python 3.13 passed **112 of 116** server tests with 4 expected skips plus all other checks). This run caught and resolved a Linux 64 KiB vs Windows 4 KiB pipe-buffer assumption in `server/tests/test_logs.py`.
+- **Local Windows 11 x64 verification** (CPython 3.13.17, Node 24.23.0, Electron 45.8.2, Playwright 1.66.1): server discovery passed **111/115** (pre-`bbbdce1`, +1 new deterministic log test = **112/116**), `examples.local_host` and `pip check` passed, **20/20** web Node tests passed, Chromium 161 passed **11 real-host, 11 fixture and 10 extras checks**, desktop unit/security lint passed **13/13** (`npm audit` 0 vulnerabilities), and real Electron E2E passed **14/14** (including compact-mode touch/wheel blocking across reloads, safe disposal during STOP, and minimize/hide session stop even when Windows retains focus on a minimized window). The frozen host and test files match `origin/main`. See [final verification](docs/FINAL_VERIFICATION.md) for the independent audit record.
+- Windows-specific findings included an uninitialized optional tunnel reader during normal shutdown, the first byte of the Windows lock file being exclusively locked, a need to isolate the demo launcher from the parent's Windows process job so the lifeline can clean up, and checking `win.isMinimized() || !win.isVisible()` in addition to `!win.isFocused()` on focus loss. The minimize test checked page blur and status within 300 ms.
+- This pass did not run Linux Chromium/Electron or Linux `examples/won.service`, macOS, a live TLS proxy or tunnel, physical capture or HID equipment, a real session engine, a physical touchscreen, physical shortcut presses, a real OS lock or suspend, or packaged builds. Re-run both original Chromium suites on Linux before merge if desired. Device tests require separate local supervision and independent physical verification.
 
 ### Capture-host M5 checks at `8292d50`
 
