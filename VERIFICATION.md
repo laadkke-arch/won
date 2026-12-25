@@ -2,12 +2,12 @@
 
 ## Fake-device CI
 
-The [workflow](.github/workflows/tests.yml) runs one test job in four configurations on pushes, pull requests and manual dispatch. The [matrix](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations) uses Node 24 throughout. Expected counts below come from the local runs in [tested scope](#tested-scope). Hosted results are pending.
+The [workflow](.github/workflows/tests.yml) runs one test job in four configurations on pushes, pull requests and manual dispatch. The [matrix](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations) uses Node 24 throughout. Expected counts below match the hosted GitHub Actions runs on `won-operator-app` (`bbbdce1`).
 
 | Runner | CPython | Expected server discovery with no external adapter |
 | --- | --- | --- |
-| `ubuntu-latest` | 3.11, 3.13, 3.14 | 84 discovered, 83 passed, one external transport skip |
-| `windows-latest` | 3.13 | 84 discovered, 80 passed, three Linux launcher skips and one external transport skip |
+| `ubuntu-latest` | 3.11, 3.13, 3.14 | 116 discovered, 115 passed, one external transport skip |
+| `windows-latest` | 3.13 | 116 discovered, 112 passed, three Linux launcher skips and one external transport skip |
 
 Use a fresh project environment as described in the [README](README.md). Activate it or replace `python` below with its interpreter. From the checkout root, leave `HID_V2_SRC` unset and use the same commands as CI. The workflow also limits OpenBLAS to one thread and checks `os.pidfd_open` on Linux before discovery so the launcher tests must run there.
 
@@ -16,11 +16,12 @@ python -m pip install -r requirements.txt
 python -m pip check
 python -B -m unittest discover -v -s server/tests
 python -B -m examples.local_host
-node --test tests_browser/logic.test.cjs
+node --test "tests_browser/*.test.cjs"
+node --test "desktop/tests/*.test.cjs"
 python -B -m server --help
 ```
 
-Expect 14 passing Node tests, a clean offline start and stop, successful help output and no dependency conflicts. Investigate unexpected skips. The workflow uses read-only repository access and needs no private settings or devices. Chromium and the interactive demo are separate because they need additional runtime setup or operator interaction.
+Expect 20 passing web Node tests, 13 passing desktop unit/security lint tests, a clean offline start and stop, successful help output and no dependency conflicts. Investigate unexpected skips. The workflow uses read-only repository access and needs no private settings or devices. Chromium, the Electron end-to-end suite and the interactive demo are separate because they need additional runtime setup or operator interaction.
 
 ## Server and local demo
 
@@ -52,6 +53,7 @@ The helper scripts target Linux x86-64 with Bash and Python 3.11–3.14. Run `ba
 bash tests_browser/setup.sh
 bash scripts/test_browser.sh
 bash tests_browser/run.sh
+bash scripts/test_browser_extras.sh
 ```
 
 The first test command starts the real server implementation with synthetic capture, fake engine and fake sink. It checks browser pairing, decoded motion, keyboard, button, pointer and wheel effects, viewer isolation, disconnect release, takeover, STOP, sign-out and teardown. It also checks session commands, rejection, confirmed stop, emergency release, engine failure, fault recovery and the sink's release count. The second runs Node logic tests and Chromium checks against a separate loopback fixture for browser behavior such as reconnects and focus loss.
@@ -66,22 +68,53 @@ $env:PLAYWRIGHT_PACKAGES = Join-Path $PWD '.venv/Lib/site-packages'
 .\.venv\Scripts\python.exe -m pip install playwright==1.66.1 pillow==13.0.0
 .\.venv\Scripts\python.exe -m playwright install chromium --only-shell
 .\.venv\Scripts\python.exe -B -m server.tests.browser
-node --test tests_browser/logic.test.cjs
+node --test "tests_browser/*.test.cjs"
 .\.venv\Scripts\python.exe -B tests_browser/audit.py
+.\.venv\Scripts\python.exe -B -m server.tests.browser_extras
 ```
+
+The extras runner checks feature-gated loading, combo ordering and timing, paste conversion and cancellation, role and session restrictions, viewport mapping, HUD and alert states, redacted export and storage. It uses synthetic capture and an in-memory HID sink. A stalled controller stream during typing must cancel the active group, stop all later groups, raise a stale-video alert and leave the grant off after recovery.
+
+## Desktop operator app
+
+After Python setup, stop any local host in this checkout. Run on an interactive Windows desktop with Git history containing `0d1121b`. The compatibility test extracts its original server and web files to a temporary directory and checks a controller-bound stream, manual enablement and observed STOP. The app uses separate temporary user data directories. The tests open desktop windows and register the app shortcut during execution.
+
+```powershell
+cd desktop
+npm.cmd ci
+npm.cmd run setup
+npm.cmd test
+node --test tests/lint-security.test.cjs
+npm.cmd run test:e2e
+npm.cmd audit
+cd ..
+```
+
+The standalone security lint is also included in `npm.cmd test`. The real Electron suite includes a 60-second demo, controller and viewer roles, a simulated lock, paired and legacy STOP feedback, timeout and second-press fallback, stale status, navigation and permission denials, focus loss, compact mode, renderer recovery, one-dialog diagnostics and normal and abrupt parent shutdown. The test harness drops bridge replies or status in main to exercise missing messages. It simulates the shortcut callback and screen lock. It substitutes a save destination for the native dialog and verifies the actual JSON file.
+
+Compact-mode tests dispatch touch and wheel events before and after a page reload. They check page events, outbound commands and host state, then verify that STOP works and Restore permits input again. They also exercise an unexpected live-input status, open development tools and a simulated debugger attachment failure. A separate test closes the console page during STOP and checks for an unconfirmed release with no main-process exception. Physical touchscreen testing remains outstanding.
+
+For a manual pass, verify the global shortcut with the app in the background, tray behavior, native save dialog, lock and suspend on the target laptop. Check feedback after a failed release and have an independent stop path ready for any authorized physical test.
 
 ## Tested scope
 
-**Static M5 checks.** Two YAML parsers agreed on the workflow. It passed validation against the [GitHub workflow schema](https://www.schemastore.org/github-workflow.json). The four matrix entries, pinned action inputs and test commands were checked. The user unit was parsed locally and its launch arguments matched the CLI's loopback and fake-device defaults.
+### Operator app and v3 additions (after merging `8292d50` and enabling hosted CI)
 
-**Windows rerun for M5** used the existing project environment on Windows x64, CPython 3.13.14 and Node 24.23.0. **84 server tests discovered, 80 passed, four skipped** (three Linux/pidfd launcher tests and the optional external transport). **All 14 Node tests**, the offline example, `pip check` and CLI help passed. The no-tunnel regression exercised cleanup with simulated signals, listener and connection file. The prior focused CLI, session, safety and offline host run passed 52 of 55 with the three Linux skips.
+- **Hosted GitHub Actions (`bbbdce1`, PR #1):** all four matrix jobs passed (`ubuntu-latest` Python 3.11, 3.13 and 3.14 each passed **115 of 116** server tests with 1 optional external HID skip, `os.pidfd_open` check, `examples.local_host`, `pip check`, **20/20** web Node tests, **13/13** desktop unit/security lint tests and CLI help; `windows-latest` Python 3.13 passed **112 of 116** server tests with 4 expected skips plus all other checks). This run caught and resolved a Linux 64 KiB vs Windows 4 KiB pipe-buffer assumption in `server/tests/test_logs.py`.
+- **Local Windows 11 x64 verification** (CPython 3.13.17, Node 24.23.0, Electron 45.8.2, Playwright 1.66.1): server discovery passed **111/115** (pre-`bbbdce1`, +1 new deterministic log test = **112/116**), `examples.local_host` and `pip check` passed, **20/20** web Node tests passed, Chromium 161 passed **11 real-host, 11 fixture and 10 extras checks**, desktop unit/security lint passed **13/13** (`npm audit` 0 vulnerabilities), and real Electron E2E passed **14/14** (including compact-mode touch/wheel blocking across reloads, safe disposal during STOP, and minimize/hide session stop even when Windows retains focus on a minimized window). The frozen host and test files match `origin/main`. See [final verification](docs/FINAL_VERIFICATION.md) for the independent audit record.
+- Windows-specific findings included an uninitialized optional tunnel reader during normal shutdown, the first byte of the Windows lock file being exclusively locked, a need to isolate the demo launcher from the parent's Windows process job so the lifeline can clean up, and checking `win.isMinimized() || !win.isVisible()` in addition to `!win.isFocused()` on focus loss. The minimize test checked page blur and status within 300 ms.
+- This pass did not run Linux Chromium/Electron or Linux `examples/won.service`, macOS, a live TLS proxy or tunnel, physical capture or HID equipment, a real session engine, a physical touchscreen, physical shortcut presses, a real OS lock or suspend, or packaged builds. Re-run both original Chromium suites on Linux before merge if desired. Device tests require separate local supervision and independent physical verification.
 
-**Prior Linux verification** used Linux x86-64 and CPython 3.14.4 in a fresh project environment after the no-tunnel cleanup fix. **84 server tests discovered, 83 passed, one optional external transport skipped**. Linux launcher tests including start/rotate/status/stop and the offline tunnel lifecycle passed. The offline example, `pip check` and CLI help passed. **Node 14/14**, backend Chromium **11/11** and fixture Chromium **11/11** passed using an existing external Playwright/Chromium runtime. Fake start/status/pair/API/stream checks passed. Normal stop and supervisor exit both returned 0. The connection file was removed and no listener, process or runtime file remained.
+### Capture-host M5 checks at `8292d50`
 
-**Pending verification.** Review the first GitHub Actions run and test the [user unit and operational procedures](docs/DEPLOYMENT.md) on Linux. Repeat the browser checks with a clean Linux browser setup and run the fake suite and browser checks on macOS. The optional browser runtime was absent for the Windows rerun. Real devices, neutral delivery, watchdog timing, external engine integration, supervised private routing and public tunnel connectivity remain unverified. Physical checks require separate authorization and local supervision.
+- **Static M5 checks.** Two YAML parsers agreed on the workflow. It passed validation against the [GitHub workflow schema](https://www.schemastore.org/github-workflow.json). The four matrix entries, pinned action inputs and test commands were checked. The user unit was parsed locally and its launch arguments matched the CLI's loopback and fake-device defaults.
+- **Windows rerun for M5** used the existing project environment on Windows x64, CPython 3.13.14 and Node 24.23.0. **84 server tests discovered, 80 passed, four skipped** (three Linux/pidfd launcher tests and the optional external transport). **All 14 Node tests**, the offline example, `pip check` and CLI help passed. The no-tunnel regression exercised cleanup with simulated signals, listener and connection file. The prior focused CLI, session, safety and offline host run passed 52 of 55 with the three Linux skips.
+- **Prior Linux verification** used Linux x86-64 and CPython 3.14.4 in a fresh project environment after the no-tunnel cleanup fix. **84 server tests discovered, 83 passed, one optional external transport skipped**. Linux launcher tests including start/rotate/status/stop and the offline tunnel lifecycle passed. The offline example, `pip check` and CLI help passed. **Node 14/14**, backend Chromium **11/11** and fixture Chromium **11/11** passed using an existing external Playwright/Chromium runtime. Fake start/status/pair/API/stream checks passed. Normal stop and supervisor exit both returned 0. The connection file was removed and no listener, process or runtime file remained.
+- **Pending verification.** Review the first GitHub Actions run and test the [user unit and operational procedures](docs/DEPLOYMENT.md) on Linux. Repeat the browser checks with a clean Linux browser setup and run the fake suite and browser checks on macOS. Real devices, neutral delivery, watchdog timing, external engine integration, supervised private routing and public tunnel connectivity remain unverified. Physical checks require separate authorization and local supervision.
 
 ### Earlier runs
 
 - M3 on Windows x64, CPython 3.13.14. Server discovery passed 65 of 69 tests. Three Linux launcher tests and the optional external transport test skipped. All nine Node logic tests, the offline host example and the dependency check passed. The Chromium checks were extended but could not run here. Both runners reported `ModuleNotFoundError: No module named 'playwright'` and the project browser runtime was absent.
 - M2 on Windows x64, CPython 3.13.14, fresh environment. Server discovery passed 44 of 48 tests and skipped three Linux launcher tests and the optional external transport test. The session suite exercised both bridge links with in-memory ports and simulated a failed write. Chromium passed ten backend and eleven fixture checks. Node passed seven logic tests.
 - The earlier manual-control baseline passed 28 server tests on Linux x86-64 with CPython 3.11–3.14, plus a separate in-memory transport check, eight backend Chromium checks, seven Node tests and eleven fixture checks.
+- Fake holds and memory-port writes verify software ordering and attempted release. They cannot establish physical neutral state, driver timing or watchdog operation.

@@ -17,7 +17,7 @@ bash scripts/setup.sh
 .venv/bin/python -m pip check
 .venv/bin/python -B -m unittest discover -v -s server/tests
 .venv/bin/python -B -m examples.local_host
-node --test tests_browser/logic.test.cjs
+node --test "tests_browser/*.test.cjs"
 .venv/bin/python -B -m server --help
 ```
 
@@ -83,7 +83,7 @@ Wait for `ready` from this start and a fresh connection file before running `bas
 
 ## Remote access
 
-For physical use, require a supervised VPN with an authenticated HTTPS/WSS proxy or a named tunnel with an identity policy. Keep the origin listener on loopback. The bundled CLI and unit have no private-route hostname option. Configure the exact external host in the trusted local application (`console.public_host`). Restrict access to the local hop. At the edge, authenticate individual operators on every route, allow only the intended Host, preserve Origin, strip untrusted forwarding and client-address headers and set a single `X-Forwarded-Proto: https` on the trusted HTTPS hop. Bound connection counts, rates, header sizes and slow clients per identity.
+For physical use, require a supervised VPN with an authenticated HTTPS/WSS proxy or a named tunnel with an identity policy. Keep the origin listener on loopback. On Linux, the CLI accepts `--public-host <hostname>` (non-numeric hostname, mutually exclusive with `--tunnel`) to trust one configured reverse-proxy host with a separate proxy pairing rate-limit bucket, or configure `console.public_host` directly in the trusted local application. The example user unit keeps loopback-only defaults unless explicitly updated. Restrict access to the local hop. At the edge, authenticate individual operators on every route, allow only the intended Host, preserve Origin, strip untrusted forwarding and client-address headers and set a single `X-Forwarded-Proto: https` on the trusted HTTPS hop. Bound connection counts, rates, header sizes and slow clients per identity.
 
 Prove with fakes that an unauthorized user cannot reach even the pairing page. Check wrong origins fail, approved operators see live video and WSS, viewers cannot send input, STOP still works under load and rotation revokes access. Test route loss, disconnect and shutdown before attaching devices.
 

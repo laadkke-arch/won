@@ -15,7 +15,9 @@ import signal
 import socket
 import sys
 import tempfile
+import threading
 
+from . import logs
 from .devices import BridgeUnavailable
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,6 +42,8 @@ def arguments(argv):
     parser.add_argument("--http-limit", type=int, default=24, help="aggregate handlers including one logout slot")
     parser.add_argument("--http-timeout", type=float, default=5, help="POST and upgrade deadline in seconds")
     parser.add_argument("--tunnel", action="store_true", help="temporary HTTPS for supervised fake demos")
+    parser.add_argument("--public-host", metavar="NAME", help="exact HTTPS proxy hostname (Linux)")
+    parser.add_argument("--lifeline-stdin", action="store_true", help="stop on end of standard input")
     capture = parser.add_mutually_exclusive_group()
     capture.add_argument("--fake-capture", dest="uvc", action="store_false")
     capture.add_argument("--uvc", action="store_true")
@@ -48,6 +52,19 @@ def arguments(argv):
         hid.add_argument(flag, dest="hid", action="store_const", const=mode)
     parser.set_defaults(uvc=False, hid="fake")
     args = parser.parse_args(argv)
+    if args.action != "start" and (args.lifeline_stdin or args.public_host is not None):
+        parser.error("proxy and lifeline options require start")
+    if args.public_host is not None:
+        if args.tunnel or sys.platform != "linux":
+            parser.error("--public-host requires Linux without --tunnel")
+        name = args.public_host.lower()
+        labels = name.split(".")
+        if (not args.public_host.isascii() or len(name) > 253 or len(labels) < 2
+                or not all(re.fullmatch("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", label)
+                           for label in labels)
+                or not re.search("[a-z]", labels[-1]) or re.fullmatch("0x[0-9a-f]*", labels[-1])):
+            parser.error("expected a DNS hostname")
+        args.public_host = name
     if args.host == "localhost":
         args.host = "127.0.0.1"
     try:
@@ -74,8 +91,7 @@ def configure_logs():
     # Never let library access logs, malformed request details or exception
     # representations containing request data enter the console log.
     logging.getLogger().setLevel(logging.CRITICAL + 1)
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('{"level":"%(levelname)s","event":"%(message)s"}'))
+    handler = logs.Handler()
     log.setLevel(logging.INFO)
     log.addHandler(handler)
     log.propagate = False
@@ -95,6 +111,9 @@ class EventBuffer(QueueHandler):
 
 @contextlib.contextmanager
 def buffered_events(output):
+    # Bound pending audit records independently of the formatted stderr
+    # lines. The CLI's output handler never waits on the descriptor, so the
+    # listener can finish even if the reader stops before cleanup.
     events = EventBuffer(queue.Queue(256))
     listener = QueueListener(events.queue, output)
     listener.start()
@@ -220,6 +239,14 @@ async def cleanup(runner, process, reader):
     log.info("cleanup_complete")
 
 
+def lifeline(loop, stopped):
+    with contextlib.suppress(OSError):
+        while os.read(0, 1):
+            pass
+    with contextlib.suppress(RuntimeError):
+        loop.call_soon_threadsafe(stopped.set)
+
+
 async def serve(args, lock):
     from aiohttp import web
     from .app import Console
@@ -228,6 +255,8 @@ async def serve(args, lock):
 
     loop = asyncio.get_running_loop()
     stopped = asyncio.Event()
+    if args.lifeline_stdin:
+        threading.Thread(target=lifeline, args=(loop, stopped), daemon=True, name="lifeline").start()
     rotate = asyncio.Event()
     if os.name == "nt":
         # Windows event loops do not provide add_signal_handler.
@@ -249,6 +278,10 @@ async def serve(args, lock):
         sink = {"fake": FakeHID, "bridge": Bridge, "off": lambda: None}[args.hid]()
         console = Console(sink, UVC if args.uvc else Synthetic, args.deadman_ms,
                           http_limit=args.http_limit, http_timeout=args.http_timeout)
+        if args.public_host:
+            console.public_host = args.public_host
+            console.proxy = True
+            url = "https://" + args.public_host
         runner = web.AppRunner(console.app, access_log=None, handler_cancellation=True,
                                auto_decompress=False, shutdown_timeout=1)
         process = reader = None

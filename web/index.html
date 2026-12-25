@@ -63,6 +63,8 @@
          aria-describedby="notice" aria-keyshortcuts="Enter Escape">
       <img id="screen" alt="Source display" draggable="false" hidden>
       <p id="placeholder">Waiting for video…</p>
+      <div id="hud" hidden></div>
+      <strong id="alert-chip" role="alert" hidden></strong>
     </div>
     <div class="tools">
       <div class="setting">
@@ -71,6 +73,8 @@
           <option value="low">Low · 854 px / 12 fps / 60%</option>
           <option value="medium" selected>Medium · 1280 px / 20 fps / 75%</option>
           <option value="high">High · 1920 px / 25 fps / 85%</option>
+          <option value="saver">Saver · 640 px / 8 fps / 50%</option>
+          <option value="sharp">Sharp · 1920 px / 12 fps / 90%</option>
         </select>
       </div>
       <div class="setting">
@@ -84,6 +88,20 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>
         <span>Fullscreen</span>
       </button>
+    </div>
+    <div id="extras" hidden>
+      <div id="combo-bar" role="group" aria-label="Special keys" hidden></div>
+      <button id="paste-open" aria-haspopup="dialog" hidden>Paste text…</button>
+      <button id="paste-cancel" hidden>Cancel</button>
+      <span id="extras-status" role="status"></span>
+      <div id="display-tools" hidden>
+        <select id="view-mode" aria-label="Viewport" title="Fill crops the image. The absolute pointer cannot reach cropped margins.">
+          <option value="fit">Fit</option><option value="actual">1:1</option><option value="fill">Fill</option>
+        </select>
+        <button id="hud-toggle" aria-pressed="false">HUD</button>
+        <label><input type="checkbox" id="alert-sound"> Alert sound</label>
+      </div>
+      <button id="diag-export" hidden>Save diagnostics</button>
     </div>
   </main>
   <footer aria-label="Session statistics">
@@ -114,6 +132,17 @@
       <button id="logout">Sign out</button>
     </div>
     <p id="logout-error" role="alert"></p>
+  </dialog>
+  <dialog id="paste" aria-labelledby="paste-title" hidden>
+    <h2 id="paste-title">Type on the source display</h2>
+    <p>Verify live motion, a US keyboard layout and Caps Lock off on the source display. Input will pause after typing. Esc or STOP cancels.</p>
+    <textarea id="paste-text" aria-label="Text to type" maxlength="1024" rows="6" autofocus
+              autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    <p id="paste-preview" role="status"></p>
+    <div class="actions">
+      <button id="paste-close">Cancel</button>
+      <button class="primary" id="paste-send" disabled>Enable and type on source display</button>
+    </div>
   </dialog>
 </body>
 </html>

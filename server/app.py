@@ -17,6 +17,7 @@ from .devices import Bridge, FakeHID
 from .engine import FakeEngine
 from .protocol import Invalid, LIMITS, parse, require
 from .relay import Peer, Relay
+from .sequence import SEQUENCE
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 log = logging.getLogger("adjust")
@@ -90,6 +91,8 @@ class Console:
         self.http_budget = Budget(self.limits["http_per_second"], self.limits["http_per_second"])
         self.auth = Pairing()
         self.public_host = None
+        self.proxy = False
+        self.features = ["key_sequence"] if sink is not None else []
         self.capture = Capture(source)
         self.relay = Relay(sink, deadman_ms, engine=engine, capture_ready=self.capture.ready)
         self.capture.keep_alive = lambda: self.relay.session.snapshot["state"] in (
@@ -109,7 +112,8 @@ class Console:
         self.app.on_shutdown.append(self.shutdown)
         router = self.app.router
         router.add_get("/", self.asset, allow_head=False)
-        router.add_get("/assets/{file:app[.]js|style[.]css}", self.asset, allow_head=False)
+        router.add_get("/assets/{file:app[.]js|style[.]css|keys[.]js|hud[.]js|diag[.]js|bridge[.]js}",
+                       self.asset, allow_head=False)
         router.add_post("/api/pair", self.pair)
         router.add_post("/api/logout", self.logout)
         router.add_get("/api/state", self.state, allow_head=False)
@@ -191,7 +195,7 @@ class Console:
         return web.Response(body=path.read_bytes(), content_type=mime[path.suffix], charset="utf-8")
 
     async def pair(self, request):
-        response = await self.auth.pair(request, self.public_host)
+        response = await self.auth.pair(request, self.public_host, self.proxy)
         if response.status == 200 and request[SESSION]:
             self.auth.sessions.pop(request[SESSION], None)
             await self.disconnect(request[SESSION])
@@ -206,6 +210,9 @@ class Console:
         response = web.json_response({"ok": True})
         response.del_cookie(COOKIE, path="/")
         return response
+
+    def extensions(self):
+        return {"features": self.features, **({"sequence": SEQUENCE} if self.features else {})}
 
     def summary(self, token):
         capture = self.capture.stats()
@@ -223,7 +230,8 @@ class Console:
                     controller=dict(active=active, available=release_status == "sent" and not self.relay.failed),
                     connections=dict(viewers=len(self.streams), controllers=int(active)),
                     held=dict(keys=keys, mouse_buttons=buttons), deadman_ms=self.relay.deadman_ms,
-                    limits=self.limits, errors=self.errors, session=self.relay.session.snapshot)
+                    limits=self.limits, errors=self.errors, session=self.relay.session.snapshot,
+                    **self.extensions())
 
     async def state(self, request):
         return web.json_response(self.summary(request[SESSION]))
@@ -353,6 +361,9 @@ class Console:
                 break
             if now - last > (10 if ready else 4):
                 break
+            if peer.sequence_done is not None:
+                await send(ws, "sequence_done", **peer.sequence_done)
+                peer.sequence_done = None
             if ready and (now >= next_state or self.relay.session.snapshot["seq"] != session_seq):
                 session_seq = await self.send_state(ws, token, peer)
                 next_state = now + .5
@@ -383,12 +394,15 @@ class Console:
                            view_id=peer.view_id if controller else None, manual=self.relay.manual(),
                            modes=self.modes, release_status=self.relay.release_status,
                            limits=self.limits, deadman_ms=self.relay.deadman_ms,
-                           session=self.relay.session.snapshot)
+                           session=self.relay.session.snapshot, **self.extensions())
                 continue
             require(kind != "hello")
             if controller:
                 result = await self.relay.call(peer, command)
                 if peer.revoked:
+                    continue
+                if kind == "key_sequence" and isinstance(result, dict):
+                    await send(ws, "sequence_ack", **result)
                     continue
                 if kind == "session" and isinstance(result, dict):
                     await send(ws, "session_ack", **result, release_status=self.relay.release_status,

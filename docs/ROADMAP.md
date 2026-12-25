@@ -1,6 +1,6 @@
 # Roadmap — remote console
 
-This repository supplies the remote console, capture and control relays, browser client, scripts, tests and operating documentation. A separate trusted capture host application supplies its local session engine and coordinates device ownership. The operator needs a browser. The source display seat uses existing display and HID connections.
+This repository supplies the remote console, capture and control relays, browser client, optional desktop operator app, scripts, tests and operating documentation. A separate trusted capture host application supplies its local session engine and coordinates device ownership. The source display seat uses existing display and HID connections.
 
 ## Current baseline
 
@@ -31,17 +31,20 @@ The controller can start, pause, resume, stop and emergency-release a capture-ho
 **Completed in the repository**
 
 - Aggregate HTTP admission reserves a logout slot. Two encoding workers remain bounded through cancellation. Fixed audit events, backpressure tests and the no-tunnel shutdown regression cover failure handling.
-- Fake tests cover pairing limits, expiry, rotation, origin checks and viewer isolation. The [CI workflow](../.github/workflows/tests.yml) defines Ubuntu and Windows runs. [Verification](../VERIFICATION.md) records local results and separate Chromium commands.
+- Bounded non-blocking CLI logging (`server/logs.py`), a parent lifeline for the local demo (`--lifeline-stdin`), explicit HTTPS reverse-proxy trust (`--public-host`) with a separate proxy pairing rate-limit bucket, and isolated in-memory desktop views with strict IPC validation.
+- Fake tests cover pairing limits, expiry, rotation, origin checks and viewer isolation. The [CI workflow](../.github/workflows/tests.yml) defines Ubuntu and Windows runs. [Verification](../VERIFICATION.md) records hosted and local results plus separate Chromium and desktop commands.
 - The [deployment runbook](DEPLOYMENT.md), [systemd user unit](../examples/won.service) and [changelog](../CHANGELOG.md) cover setup, private access, audit retention and redaction, rollback and release history.
 
 **Remaining**
 
 - Review the first hosted CI results. Repeat browser checks with a clean Linux runtime and verify the fake suite on macOS. The license decision remains with the repository owner.
 - Integrate the real session engine and shared device owners in the private capture host application. Verify the installed unit, access policy, proxy trust, per-identity limits, retention, restart, rollback and cleanup with fakes.
-- Complete separately authorized, supervised [physical acceptance](HOST_INTEGRATION.md#handoff-checklist), including independent neutral-input and watchdog checks. M4 and M6 remain optional.
+- Complete separately authorized, supervised [physical acceptance](HOST_INTEGRATION.md#handoff-checklist), including independent neutral-input and watchdog checks. M4 and remaining M6 polish stay optional.
 
-### M6 — Optional polish
-- Reconnect UX, viewer-only sharing, improved relative-pointer/fullscreen behavior, stream aspect/quality presets, localized labels, metrics counters and operator-friendly troubleshooting.
+### M6 — Operator controls (partial)
+- Special keys and text share M3's explicit grant and per-controller video checks. Video loss ends a sequence with no replay. This supersedes the earlier design's allowance for special keys while paused.
+- Implemented optional host-paced keys, guarded ASCII typing, viewport and quality presets, telemetry, alerts, redacted diagnostics, desktop profiles, reconnect and STOP controls. See the [v3 design](ARCHITECTURE_SPEC.md) and [operator app guide](../desktop/README.md).
+- Further work includes viewer-only sharing, localized labels, Linux and macOS verification, packaging review and a license decision before distribution. The host still admits sessions based on capture freshness and uses the M3 controller deadline.
 
 ## Repository layout
 
@@ -51,6 +54,7 @@ server/                 web service, capture relay, control relay, devices, auth
   engine.py             session-engine adapter interface and fake engine
   tests/                unit and fake-device integration tests
 web/                    pairing page, console UI, assets
+desktop/                Electron operator app, profiles, demo launcher and tests
 scripts/                setup/run/status/rotate/stop, tunnel launcher
 tests_browser/          browser E2E scripts and fixtures
 examples/local_host.py  offline host composition with one memory-only writer

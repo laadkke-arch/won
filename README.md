@@ -8,7 +8,7 @@ Use the [deployment runbook](docs/DEPLOYMENT.md) for a Linux capture host, the [
 
 ## Open the console as an operator
 
-You only need a modern desktop browser, the current HTTPS address from the capture host operator and a pairing code. If the browser runs on the capture host, you can use the local HTTP address. Loopback addresses always refer to the machine running the browser.
+Use a modern desktop browser or the optional [operator app](desktop/README.md), the current HTTPS address from the capture host operator and a pairing code. If the browser runs on the capture host, you can use the local HTTP address. Loopback addresses always refer to the machine running the browser.
 
 1. Open the address and enter the code in the form. Keep the code out of URLs, command history and recordings.
 2. Check **Connected**, your role, the moving image and the capture, manual HID and engine modes. **Manual physical** allows real manual input even with a fake engine. Verify any **local** mode with the capture host operator. The first eligible authenticated handshake gets control. Other connections can watch.
@@ -19,6 +19,21 @@ You only need a modern desktop browser, the current HTTPS address from the captu
 See [browser controls](web/README.md) and [security and safety limits](SECURITY.md). The source display seat requires no additional software.
 
 **Pair only operators trusted to control the source display seat.** The code is reusable until rotation or restart. The eight-hour expiry applies to the browser session. Any paired viewer can reconnect and claim the next free controller slot. Rotate the code when access changes.
+
+### Operator tools
+
+The browser needs no installation. On an enhanced capture host, the display toolbar adds Fit, 1:1 and Fill, a telemetry HUD, optional alert tones and a redacted JSON export. Special keys require **Input live**. **Paste text…** pauses ordinary forwarding so you can review up to 1024 ASCII characters. Verify live motion and the keyboard layout before choosing **Enable and type on source display**. The host checks video before every key event. Esc or STOP cancels typing. Input pauses when typing ends.
+
+The [Windows operator app](desktop/README.md) adds saved host profiles, a STOP strip, a tray menu, a global shortcut and a local fake demo. After preparing the Python environment below, use these commands from the checkout root in PowerShell.
+
+```powershell
+cd desktop
+npm.cmd ci
+npm.cmd run setup
+npm.cmd start
+```
+
+Choose **Local demo (fake devices)** with the standalone server stopped. The app can also open an older M3 host. The page adapter labels observed host state separately from an acknowledged command.
 
 ## Control a session
 
@@ -125,6 +140,10 @@ A Quick Tunnel makes the pairing page public. Keep physical capture and HID disc
 3. Give the authorized operator the address and send the code separately over a private channel. Verify motion, STOP, disconnect and sign-out in fake mode. Stop the supervisor with Ctrl+C or `bash scripts/stop.sh`.
 
 Registration alone cannot establish end-to-end availability or continued video delivery. The supervisor trusts only local addresses and the exact host it receives at registration.
+
+### Local HTTPS proxy on Linux
+
+Use `bash scripts/start.sh --public-host console.example.net --fake-capture --fake-hid` with the DNS name of a trusted local HTTPS front on port 443. Keep the service on loopback. Follow the [proxy configuration](SECURITY.md#local-https-proxy) before sharing the address. The proxy and temporary tunnel options are mutually exclusive.
 
 ## Roadmap
 
