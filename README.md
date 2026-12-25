@@ -103,7 +103,7 @@ The supervisor trusts only local addresses and the exact host it receives at reg
 
 ## Roadmap
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the current baseline and next milestones: remote session start/pause/stop control, manual/automatic arbitration, observer bridge and operations/security hardening. Keep the repository generic: this project contains only the remote console and its host adapters, not the capture host's local session-engine logic.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the current baseline and next milestones: remote session start/pause/stop control, manual/automatic arbitration, observer bridge and operations/security hardening. For the M2 implementation brief and a ready-to-use starting prompt, see [docs/NEXT_SESSION.md](docs/NEXT_SESSION.md). Keep the repository generic: this project contains only the remote console and its host adapters, not the capture host's local session-engine logic.
 
 ## Test and troubleshoot
 
