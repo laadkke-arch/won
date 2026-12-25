@@ -1,6 +1,7 @@
 """Strict browser message decoding. No supplied strings in errors."""
 import json
 from .devices import BUTTONS, KEYS
+from .sequence import SEQUENCE, duration
 from .session import COMMANDS
 
 LIMITS = dict(message_bytes=8192, messages_per_second=180, burst=90,
@@ -55,6 +56,23 @@ def parse(raw):
         require(fields == {"command", "id"} and d["command"] in COMMANDS
                 and type(d["id"]) is int and 0 < d["id"] < 2**53)
         return kind, d["command"], d["id"]
+    if kind == "key_sequence":
+        require({"id", "steps"} <= fields <= {"id", "steps", "hold_ms", "gap_ms"})
+        require(type(d["id"]) is int and 0 < d["id"] < 2**53)
+        require(isinstance(d["steps"], list) and 1 <= len(d["steps"]) <= SEQUENCE["steps"])
+        steps = []
+        for step in d["steps"]:
+            require(isinstance(step, list) and 1 <= len(step) <= SEQUENCE["keys"])
+            require(all(isinstance(code, str) for code in step))
+            require(len(set(step)) == len(step))
+            require(all(code in KEYS for code in step), "unsupported_key")
+            steps.append([KEYS[code] for code in step])
+        hold = d.get("hold_ms", SEQUENCE["hold_default_ms"])
+        gap = d.get("gap_ms", SEQUENCE["gap_default_ms"])
+        require(type(hold) is int and SEQUENCE["hold_min_ms"] <= hold <= SEQUENCE["hold_max_ms"])
+        require(type(gap) is int and SEQUENCE["gap_min_ms"] <= gap <= SEQUENCE["gap_max_ms"])
+        require(duration(steps, hold, gap) <= SEQUENCE["duration_ms"])
+        return kind, d["id"], steps, hold, gap
     if kind == "key":
         require(fields == {"code", "action"} and d["action"] in ("down", "up"))
         require(isinstance(d["code"], str) and d["code"] in KEYS, "unsupported_key")

@@ -94,9 +94,12 @@ class Pairing:
     def valid(self, token):
         return time.monotonic() < self.sessions.get(token, 0)
 
-    def limited(self, request, public_host):
+    def limited(self, request, public_host, proxy=False):
         source = request.remote
-        if public_host and request.host == public_host and loopback(request):
+        if proxy:
+            if public_host and request.host.lower() == public_host and loopback(request):
+                source = "proxy"
+        elif public_host and request.host == public_host and loopback(request):
             try:
                 source = str(ip_address(request.headers.get("CF-Connecting-IP", "")))
             except ValueError:
@@ -115,8 +118,8 @@ class Pairing:
         recent.append(now)
         return False
 
-    async def pair(self, request, public_host):
-        if self.limited(request, public_host):
+    async def pair(self, request, public_host, proxy=False):
+        if self.limited(request, public_host, proxy):
             return denied(429)
         data = await body(request)
         value = data.get("code")

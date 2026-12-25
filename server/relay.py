@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 from .engine import FakeEngine
 from .protocol import LIMITS
+from .sequence import Sequence, duration
 from .session import Session
 
 log = logging.getLogger("adjust")
@@ -19,10 +20,13 @@ class Peer:
     revoked: str | None = None
     release_status: str = "unknown"
     last_ack: dict | None = None
+    sequence_done: dict | None = None
 
 
 class Relay:
-    def __init__(self, sink, deadman_ms=800, *, engine=None, capture_ready=lambda: False):
+    def __init__(self, sink, deadman_ms=800, *, engine=None, capture_ready=lambda: False, clock=None):
+        self._clock = clock or time.monotonic
+        self._sequence = self._sequence_peer = self._pending = None
         self.sink = sink
         self.deadman_ms = deadman_ms
         self.owner = None
@@ -103,7 +107,21 @@ class Relay:
                 peer.release_status = self.release_status
         log.info("released_%s", revoke or "request")
 
-    def _release(self):
+    def _finish_sequence(self, reason=None):
+        seq = self._sequence
+        if seq is None:
+            return
+        peer = self._sequence_peer
+        self._sequence = self._sequence_peer = None
+        result = dict(id=seq.id, ok=reason is None, steps_done=seq.steps_done)
+        if reason:
+            log.info("sequence_aborted")
+            result["reason"] = reason
+        if peer.revoked != "fault":
+            peer.sequence_done = result
+
+    def _release(self, reason="released"):
+        self._finish_sequence(reason)
         if self.sink:
             failed = self.release_status == "failed"
             self.release_status = "pending"
@@ -161,6 +179,18 @@ class Relay:
             return "ok"
         elif not self.session.manual_allowed:
             return "session_active"
+        elif kind == "key_sequence":
+            number, steps, hold, gap = args
+            if self._sequence or peer.sequence_done is not None:
+                return dict(id=number, ok=False, reason="busy")
+            if self.keys or self.buttons:
+                return dict(id=number, ok=False, reason="input_held")
+            self._sequence_peer = peer
+            self._sequence = Sequence(number, steps, hold, gap, now * 1000)
+            return dict(id=number, ok=True, duration_ms=duration(steps, hold, gap))
+        elif self._sequence:
+            if kind not in ("absolute", "relative"):
+                self._release("input")
         elif kind in ("key", "button"):
             item, down, *point = args
             held = self.keys if kind == "key" else self.buttons
@@ -180,8 +210,60 @@ class Relay:
             raise ValueError("bad internal command")
         return "ok"
 
+    def _step(self, previous):
+        now = self._clock()
+        if now - previous >= .110 or now - self._last >= self.deadman_ms / 1000:
+            self._clear("deadman")
+            return
+        edge = self._sequence.next(now * 1000)
+        if edge is None:
+            return
+        if not edge:
+            self._finish_sequence()
+            return
+        key, down = edge
+        self.sink.key(key, down)
+        # Charge the entire write to this edge, never to the next delay.
+        self._sequence.due += (self._clock() - now) * 1000
+        (self.keys.add if down else self.keys.discard)(key)
+        self.held = len(self.keys), len(self.buttons)
+
+    def _iterate(self, previous):
+        timeout = .005
+        if self._sequence:
+            timeout = min(timeout, max(0, self._sequence.due / 1000 - self._clock()))
+        try:
+            peer, command, self._pending = self._requests.get(timeout=timeout)
+        except queue.Empty:
+            self._pending = None
+        now = self._clock()
+        # A late hardware tick must never resurrect an old report after
+        # a bridge watchdog reset, even if messages are waiting.
+        if self.owner and (now - self._last >= self.deadman_ms / 1000
+                           or now - previous >= .110):
+            self._clear("deadman")
+        if self._stopping.is_set():
+            return now
+        self.session.tick(now)
+        # A final release can block while a queued manual edge waits.
+        # Recheck authority before dispatching that edge.
+        if self._stopping.is_set():
+            return now
+        if self.owner and self._clock() - now >= .110:
+            self._clear("deadman")
+        if self._pending and self._pending.set_running_or_notify_cancel():
+            self._pending.set_result(self._command(peer, command, now))
+        self._pending = None
+        if self._sequence and not self._stopping.is_set():
+            self._step(now)
+        if self.sink and self.owner and not self._stopping.is_set():
+            if self._clock() - now >= .110:
+                self._clear("deadman")
+            else:
+                self.sink.tick()
+        return now
+
     def _run(self):
-        pending = None
         try:
             if self.sink:
                 self.sink.open()
@@ -190,36 +272,9 @@ class Relay:
             if self._stopping.is_set():
                 return
             self._ready.set_result(None)
-            previous = time.monotonic()
+            previous = self._clock()
             while not self._stopping.is_set():
-                try:
-                    peer, command, pending = self._requests.get(timeout=0.005)
-                except queue.Empty:
-                    pending = None
-                now = time.monotonic()
-                # A late hardware tick must never resurrect an old report after
-                # a bridge watchdog reset, even if messages are waiting.
-                if self.owner and (now - self._last >= self.deadman_ms / 1000
-                                   or now - previous >= 0.110):
-                    self._clear("deadman")
-                previous = now
-                if self._stopping.is_set():
-                    break
-                self.session.tick(now)
-                # A final release can block while a queued manual edge waits.
-                # Recheck authority before dispatching that edge.
-                if self._stopping.is_set():
-                    break
-                if self.owner and time.monotonic() - previous >= .110:
-                    self._clear("deadman")
-                if pending and pending.set_running_or_notify_cancel():
-                    pending.set_result(self._command(peer, command, now))
-                pending = None
-                if self.sink and self.owner and not self._stopping.is_set():
-                    if time.monotonic() - previous >= .110:
-                        self._clear("deadman")
-                    else:
-                        self.sink.tick()
+                previous = self._iterate(previous)
         except Exception:
             self.failed = True
             log.error("control_fault")
@@ -246,6 +301,7 @@ class Relay:
                 except Exception:
                     self._shutdown_failed = True
                     log.error("close_failed")
+            pending = self._pending
             while True:
                 if pending and (pending.running() or
                                 (not pending.done() and pending.set_running_or_notify_cancel())):
