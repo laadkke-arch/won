@@ -30,7 +30,7 @@ To switch to manual input, use the control for the current state.
 
 **The bundled CLI always uses `FakeEngine`**, including with physical capture or HID. It exercises session transitions without generating engine input. A trusted application outside this repository must supply its own local adapter through `Console(sink, source, engine=adapter)`. Keep one owner for capture and one writer for the HID bridge.
 
-See the [capture-host contract and acceptance checklist](docs/HOST_INTEGRATION.md) and [offline example](examples/local_host.py). After installing the demo dependencies, run `python -B -m examples.local_host` with the project interpreter. The example uses memory-only devices and opens no listener. Keep engine internals, local configuration, calibration and regions of interest, device paths and credentials private.
+See the [capture-host handoff contract](docs/CAPTURE_HOST_HANDOFF.md), the [local adapter contracts and acceptance checklist](docs/HOST_INTEGRATION.md) and the [offline example](examples/local_host.py). After installing the demo dependencies, run `python -B -m examples.local_host` with the project interpreter. The example uses memory-only devices and opens no listener. Keep engine internals, local configuration, calibration and regions of interest, device paths and credentials private.
 
 ## Run a local demo
 
