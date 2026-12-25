@@ -83,6 +83,10 @@ function inputPolicy(session, controller, busy, releaseStatus) {
   };
 }
 
+function freshAge(age) {
+  return Number.isFinite(age) && age >= 0 && age < 2000;
+}
+
 function retryDelay(attempt) {
   return Math.min(15000, 500 * 2 ** Math.min(attempt, 5));
 }
@@ -130,7 +134,8 @@ function workstation() {
   let image = byId("screen");
   let socket = null, generation = 0, failures = 0, reconnectTimer, watchdog;
   let connected = false, controller = false, stopped = false, expired = false;
-  let videoReady = false, stale = false, frameTimer, videoFailures = 0;
+  let videoReady = false, stale = true, frameTimer, timingTimer, videoFailures = 0;
+  let manual, viewId, enableTimer, typingGrant;
   let active = false, relative = false, locking = false, releaseTimer;
   let movement = null, moveTimer, lastMove = 0;
   let lastResponse = 0, lastPing = 0, started = 0;
@@ -150,8 +155,11 @@ function workstation() {
   const locked = () => document.pointerLockElement === surface;
   const access = () => inputPolicy(session, connected && controller, Boolean(waiting || releaseTimer), releaseStatus);
   const manualBlocked = () => !access().manual;
-  const ready = () => videoReady && !stale && !manualBlocked();
-  const canSend = () => ready() && !sequencing && active && document.activeElement === surface &&
+  const fresh = () => videoReady && !stale;
+  const ready = () => fresh() && !manualBlocked() && (manual === undefined || manual?.ready === true);
+  const videoBlocked = () => controller && (manual === null ||
+    ["capture_unavailable", "view_unavailable"].includes(manual?.blocked_reason));
+  const canSend = () => ready() && !sequencing && !typingGrant && active && document.activeElement === surface &&
     !document.hidden && (!relative || locked());
 
   function notice(text) {
@@ -180,16 +188,17 @@ function workstation() {
     surface.classList.toggle("active", active);
     byId("stop").disabled = !connected || !controller;
     byId("release-state").textContent = releaseLabel(releaseTimer ? "pending" : releaseStatus);
-    byId("input-state").textContent = manualBlocked() ? "Manual input off" : active ? "Input live" : "Input paused";
+    byId("input-state").textContent = manualBlocked() ? "Manual input off" :
+      enableTimer ? "Enabling input…" : active ? "Input live" : "Input paused";
     byId("input-state").classList.toggle("on", active);
     arm.hidden = connected && !controller;
-    arm.disabled = !ready() || locking;
+    arm.disabled = !ready() || locking || Boolean(enableTimer);
     arm.textContent = active ? "Pause input" : relative ? "Lock pointer" : "Enable input";
     byId("abs").disabled = manualBlocked();
     byId("rel").disabled = manualBlocked() || !surface.requestPointerLock;
     const owner = connected && controller && session;
     const available = owner && !session.pending && !waiting && !releaseTimer;
-    byId("session-start").disabled = !available || !ready() || active || locking;
+    byId("session-start").disabled = !available || manualBlocked() || !fresh() || active || locking || Boolean(enableTimer);
     byId("session-pause").disabled = !available || session.state !== "running";
     byId("session-resume").disabled = !available || session.state !== "paused" || !videoReady || stale;
     byId("session-takeover").disabled = !access().takeover;
@@ -296,6 +305,11 @@ function workstation() {
   }
 
   function clearInput() {
+    clearTimeout(enableTimer);
+    enableTimer = null;
+    typingGrant?.resolve(false);
+    typingGrant = null;
+    if (sequencing) sequencing.cancelled = true;
     active = locking = false;
     keys.clear();
     buttons.clear();
@@ -307,8 +321,7 @@ function workstation() {
 
   function release(force = false) {
     if (force) cancelStop();
-    if (sequencing && (force || active)) sequencing.cancelled = true;
-    const needed = active || locking || force;
+    const needed = active || locking || enableTimer || force;
     clearInput();
     if (!needed) return;
     if (!controller || !connected) {
@@ -329,9 +342,9 @@ function workstation() {
   }
 
   function enable() {
-    if (!ready() || guide.open || document.hidden) return;
+    if (!ready() || enableTimer || guide.open || document.hidden) return;
     surface.focus({preventScroll: true});
-    if (relative && !locked()) {
+    if (relative && !locked() && !typingGrant) {
       if (locking) return;
       locking = true;
       controls();
@@ -342,10 +355,35 @@ function workstation() {
       }
       return;
     }
+    // Retain compatibility with a manual-only host without a gate.
+    if (manual === undefined) return activate();
+    if (!send({type: "enable_input"})) return;
+    enableTimer = setTimeout(() => {
+      lost();
+      error("Input enable unconfirmed. Check the connection.");
+    }, 2500);
+    controls();
+  }
+
+  function activate() {
     active = true;
+    typingGrant?.resolve(true);
     error("");
     notice("Esc releases all input. Tab returns to the controls.");
     controls();
+  }
+
+  // A deliberate "Enable and type" uses the same host grant as Enable input.
+  // Suppress ordinary forwarding for its entire lifetime, including chunk gaps.
+  function enableTyping() {
+    if (!features.includes("key_sequence") || !ready() || manual?.ready !== true ||
+        active || locking || enableTimer || sequencing || guide.open || document.hidden ||
+        !document.hasFocus()) return Promise.resolve(false);
+    return new Promise(resolve => {
+      typingGrant = {resolve};
+      enable();
+      if (!enableTimer) clearInput();
+    });
   }
 
   function lockFailed() {
@@ -380,7 +418,7 @@ function workstation() {
 
   function startVideo() {
     if (!connected) return;
-    release(Boolean(sequencing));
+    release();
     clearVideo("Waiting for video…");
     // An old request's late load/error must never enable a replacement.
     const next = image.cloneNode(false);
@@ -388,7 +426,7 @@ function workstation() {
     image = next;
     const fail = () => {
       if (image !== next || !connected) return;
-      release(controller && (manualBlocked() || Boolean(sequencing)));
+      release(controller && manualBlocked());
       clearVideo("Video unavailable. Retrying…");
       if (++videoFailures >= 3) {
         videoFailures = 0;
@@ -408,7 +446,21 @@ function workstation() {
       controls();
     };
     frameTimer = setTimeout(fail, 10000);
-    next.src = "/stream.mjpg?" + new URLSearchParams(presets[byId("quality").value]);
+    const query = new URLSearchParams(presets[byId("quality").value]);
+    if (viewId != null) query.set("view", viewId);
+    next.src = "/stream.mjpg?" + query;
+  }
+
+  function setStale(old) {
+    if (old === stale) return;
+    stale = old;
+    if (old) {
+      release();
+      error("Capture timing unavailable or at least two seconds old. Input paused.");
+    } else {
+      error("");
+    }
+    controls();
   }
 
   function updateStats(data) {
@@ -427,17 +479,27 @@ function workstation() {
       frame_age_ms: age ?? null, rtt_ms: stats.rtt_ms ?? null
     };
     metric("age", age, "ms");
-    const old = age !== undefined && (!Number.isFinite(age) || age < 0 || age >= 2000);
-    if (old !== stale) {
-      stale = old;
-      if (old) {
-        release(Boolean(sequencing));
-        error("Capture timing unavailable or at least two seconds old. Input paused.");
-      } else {
+    clearTimeout(timingTimer);
+    setStale(!freshAge(age));
+    if (!stale) timingTimer = setTimeout(() => setStale(true), 2000 - age);
+  }
+
+  function updateManual(next) {
+    if (manual === undefined) return;
+    const wasBlocked = !manual?.ready;
+    manual = next ?? null;
+    if (active && (!manual || (manual.armed && !ready()))) release();
+    else if ((active && !manual?.armed) || (locking && !ready())) clearInput();
+    if (controller && !manualBlocked()) {
+      if (videoBlocked()) {
+        error("Video missing or stale. Input paused. Check the live view before enabling again.");
+      } else if (manual.last_loss) {
+        error("Video was interrupted. Verify motion and enable input again.");
+      } else if (wasBlocked && manual.ready && !stale) {
         error("");
       }
-      controls();
     }
+    controls();
   }
 
   function ownership(value) {
@@ -461,6 +523,8 @@ function workstation() {
       modes = data.modes ?? null;
       features = Array.isArray(data.features) ? data.features.slice() : [];
       limits = features.includes("key_sequence") ? data.sequence ?? null : null;
+      manual = data.manual;
+      viewId = data.view_id;
       byId("host-modes").textContent = modes
         ? "Capture " + modes.capture + " · Manual " + modes.manual + " · Engine " + modes.engine : "";
       if (!stale) error("");
@@ -476,6 +540,11 @@ function workstation() {
         releaseStatus = data.code === "release_failed" ? "failed" : "unknown";
         clearInput();
         error("Release unconfirmed. Check the capture host and bridge.");
+        return;
+      }
+      if (["capture_unavailable", "view_unavailable", "input_disabled"].includes(data.code)) {
+        clearInput();
+        error("Manual input paused. Check live video and enable input again.");
         return;
       }
       if (data.code === "session_active") {
@@ -498,6 +567,12 @@ function workstation() {
       case "sequence_done":
         if (sequencing && sequencing.id === data.id && (data.type === "sequence_done" || !data.ok)) {
           finishSequence({ok: data.ok, reason: data.reason, steps_done: data.steps_done});
+          if (data.type === "sequence_done" && !data.ok) {
+            clearInput();
+            if (["capture_unavailable", "view_unavailable"].includes(data.reason)) {
+              updateManual({ready: false, armed: false, blocked_reason: data.reason, last_loss: data.reason});
+            }
+          }
         }
         break;
       case "state":
@@ -506,6 +581,21 @@ function workstation() {
         }
         updateStats(data);
         if (data.session) showSession(data.session);
+        updateManual(data.manual);
+        break;
+      case "manual_ack":
+        if (!enableTimer) break;
+        updateManual(data.manual);
+        if (data.ok !== true || manual?.armed !== true || !ready() || document.hidden ||
+            document.activeElement !== surface || (relative && !locked() && !typingGrant)) {
+          if (data.ok === false) clearInput();
+          else release();
+          error("Input paused. Check live video and enable input again.");
+          break;
+        }
+        clearTimeout(enableTimer);
+        enableTimer = null;
+        activate();
         break;
       case "session_ack":
         acknowledge(data);
@@ -545,7 +635,9 @@ function workstation() {
     byId("host-modes").textContent = "";
     const previous = socket;
     socket = null;
-    connected = controller = stale = false;
+    connected = controller = false;
+    manual = viewId = undefined;
+    stale = true;
     showSession(null);
     previous?.close();
     clearInput();
@@ -839,8 +931,10 @@ function workstation() {
   function sequence(steps, options = {}) {
     const reject = reason => Promise.resolve({ok: false, reason});
     if (!features.includes("key_sequence")) return reject("unsupported");
-    if (!ready() || !session || releaseStatus !== "sent") return reject("unavailable");
-    if (document.hidden || !document.hasFocus()) return reject("unfocused");
+    if (!ready() || !session || releaseStatus !== "sent" || !active || manual?.armed !== true) {
+      return reject("unavailable");
+    }
+    if (document.hidden || !document.hasFocus() || document.activeElement !== surface) return reject("unfocused");
     if (keys.size || buttons.size) return reject("input_held");
     if (sequencing) return reject("busy");
     if (!limits || !options || typeof options !== "object" || Array.isArray(options) ||
@@ -876,9 +970,9 @@ function workstation() {
     state: () => ({
       link, controller, session: pick(session, "state pending last_error seq updated_ms"),
       release_status: releaseStatus ?? "unknown", modes: pick(modes, "capture manual engine"),
-      features: features.slice(), sequence: limits && {...limits}, manual: ready(),
+      features: features.slice(), sequence: limits && {...limits}, manual: ready() && !enableTimer && !locking,
       input: manualBlocked() ? "off" : active ? "live" : "paused",
-      video: stale ? "stale" : videoReady ? "ready" : "waiting",
+      video: stale || (videoReady && videoBlocked()) ? "stale" : videoReady ? "ready" : "waiting",
       frame: {width: image.naturalWidth, height: image.naturalHeight},
       stats: {...stats}, summary: structuredClone(summary), reconnects,
       local: {keys: keys.size, buttons: buttons.size, pointer: relative ? "rel" : "abs",
@@ -896,7 +990,7 @@ function workstation() {
       }
       return new Promise(resolve => command(name, resolve));
     },
-    release: () => release(true), pauseInput: () => release(), sequence,
+    release: () => release(true), pauseInput: () => release(), enableTyping, sequence,
     setQuality(name) {
       if (!Object.hasOwn(presets, name)) return false;
       if (byId("quality").value !== name) {

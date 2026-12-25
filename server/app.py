@@ -1,9 +1,11 @@
 """Local web assets, session lifecycle, bounded MJPEG and WebSocket handlers."""
 import asyncio
+from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 import logging
 from pathlib import Path
 import re
+import secrets
 import time
 
 from aiohttp import WSMsgType, web
@@ -32,6 +34,9 @@ class Stream:
     last: float = 0
     revoked: asyncio.Event = field(default_factory=asyncio.Event)
 
+    def fresh(self):
+        return bool(self.last and not self.revoked.is_set() and time.monotonic() - self.last < 2)
+
     def frame_sent(self):
         now = time.monotonic()
         if self.last and now > self.last:
@@ -42,7 +47,7 @@ class Stream:
 
 def options(request, token):
     q = request.query
-    require(q.keys() <= {"width", "fps", "quality"} and len(q) == len(set(q)))
+    require(q.keys() <= {"width", "fps", "quality", "view"} and len(q) == len(set(q)))
 
     def param(key, default, low, high):
         value = q.get(key, str(default))
@@ -54,16 +59,19 @@ def options(request, token):
 
 
 class Budget:
-    def __init__(self):
-        self.left = LIMITS["burst"]
+    def __init__(self, rate=LIMITS["messages_per_second"], burst=LIMITS["burst"]):
+        self.rate = rate
+        self.left = self.burst = burst
         self.updated = time.monotonic()
 
     def take(self):
         now = time.monotonic()
-        self.left = min(LIMITS["burst"], self.left + (now - self.updated) *
-                        LIMITS["messages_per_second"]) - 1
+        self.left = min(self.burst, self.left + (now - self.updated) * self.rate)
         self.updated = now
-        require(self.left >= 0, "rate_limit")
+        if self.left < 1:
+            return False
+        self.left -= 1
+        return True
 
 
 async def send(ws, kind, **fields):
@@ -72,7 +80,15 @@ async def send(ws, kind, **fields):
 
 
 class Console:
-    def __init__(self, sink, source=Synthetic, deadman_ms=800, *, engine=None):
+    def __init__(self, sink, source=Synthetic, deadman_ms=800, *, engine=None,
+                 http_limit=24, http_timeout=5):
+        if (type(http_limit) is not int or not 2 <= http_limit <= 256 or
+                type(http_timeout) not in (int, float) or not 0 < http_timeout <= 30):
+            raise ValueError("invalid HTTP limits")
+        self.limits = dict(LIMITS, http_limit=http_limit, http_timeout=http_timeout,
+                           http_per_second=60)
+        self.http_active = 0
+        self.http_budget = Budget(self.limits["http_per_second"], self.limits["http_per_second"])
         self.auth = Pairing()
         self.public_host = None
         self.proxy = False
@@ -110,14 +126,17 @@ class Console:
 
     async def shutdown(self, app):
         self.closing = True
+        log.info("shutdown_started")
         self.auth.sessions.clear()
         try:
-            await self.relay.stop()
-        finally:
-            try:
-                await self.disconnect()
-            finally:
-                await self.capture.stop()
+            async with AsyncExitStack() as cleanup:
+                cleanup.push_async_callback(self.capture.stop)
+                cleanup.push_async_callback(self.disconnect)
+                await self.relay.stop()
+        except BaseException:
+            log.error("shutdown_failed")
+            raise
+        log.info("shutdown_complete")
 
     async def rotate(self):
         self.auth.rotate()
@@ -148,9 +167,16 @@ class Console:
         request[SESSION] = token if self.auth.valid(token) else None
         if request.path in ("/api/logout", "/api/state", "/stream.mjpg", "/ws") and not request[SESSION]:
             return denied(401)
+        # No wait queue. Keep the last slot for authenticated sign-out.
+        # Existing sockets, relay deadlines and host cleanup need no new slot.
+        logout = request.path == "/api/logout" and request.method == "POST"
+        if (self.http_active >= self.limits["http_limit"] - (0 if logout else 1)
+                or (not logout and not self.http_budget.take())):
+            return denied(429)
+        self.http_active += 1
         try:
             if request.method == "POST":
-                async with asyncio.timeout(5):
+                async with asyncio.timeout(self.limits["http_timeout"]):
                     return await handler(request)
             return await handler(request)
         except Invalid:
@@ -159,6 +185,8 @@ class Console:
             return denied(413)
         except TimeoutError:
             return denied(408)
+        finally:
+            self.http_active -= 1
 
     async def asset(self, request):
         name = request.match_info.get("file") or ("index.html" if request[SESSION] else "pair.html")
@@ -167,7 +195,7 @@ class Console:
         return web.Response(body=path.read_bytes(), content_type=mime[path.suffix], charset="utf-8")
 
     async def pair(self, request):
-        response = await self.auth.pair(request, self.public_host, proxy=self.proxy)
+        response = await self.auth.pair(request, self.public_host, self.proxy)
         if response.status == 200 and request[SESSION]:
             self.auth.sessions.pop(request[SESSION], None)
             await self.disconnect(request[SESSION])
@@ -178,6 +206,7 @@ class Console:
         require(await body(request) == {})
         self.auth.sessions.pop(request[SESSION], None)
         await self.disconnect(request[SESSION])
+        log.info("logout_complete")
         response = web.json_response({"ok": True})
         response.del_cookie(COOKIE, path="/")
         return response
@@ -190,18 +219,18 @@ class Console:
         stream = next((s for s in self.streams if s.token == token), None)
         width, quality = (stream.width, stream.quality) if stream else (1280, 75)
         height = scaled_height(capture["width"], capture["height"], width) if capture["width"] else 0
-        fps = round(stream.rate, 1) if stream and time.monotonic() - stream.last < 2 else 0
+        fps = round(stream.rate, 1) if stream and stream.fresh() else 0
         owner = self.relay.owner
         active = owner is not None and not owner.revoked
         release_status = self.relay.release_status
         keys, buttons = self.relay.held
         return dict(ok=True, version=1, capture=capture, modes=self.modes,
-                    release_status=release_status,
+                    release_status=release_status, manual=self.relay.manual(),
                     stream=dict(width=width, height=height, fps=fps, quality=quality),
                     controller=dict(active=active, available=release_status == "sent" and not self.relay.failed),
                     connections=dict(viewers=len(self.streams), controllers=int(active)),
                     held=dict(keys=keys, mouse_buttons=buttons), deadman_ms=self.relay.deadman_ms,
-                    limits=LIMITS, errors=self.errors, session=self.relay.session.snapshot,
+                    limits=self.limits, errors=self.errors, session=self.relay.session.snapshot,
                     **self.extensions())
 
     async def state(self, request):
@@ -211,6 +240,14 @@ class Console:
         stream = options(request, request[SESSION])
         if len(self.streams) >= LIMITS["streams"]:
             return denied(429)
+        if "view" in request.query:
+            # Bind only within the same authenticated session and socket.
+            # A replacement stream must deliver a new frame of its own.
+            owner = self.relay.owner
+            require(owner is not None and not owner.revoked and
+                    request.query["view"] == str(owner.view_id) and
+                    owner in self.sockets and self.sockets[owner][0] == stream.token)
+            owner.view_ready = stream.fresh
         self.streams.add(stream)
         self.capture.join()
         response = web.StreamResponse(headers={
@@ -246,6 +283,7 @@ class Console:
             if response.prepared and request.transport:
                 request.transport.close()
         finally:
+            stream.revoked.set()
             self.capture.leave()
             self.streams.discard(stream)
         return response if seq else denied(503)
@@ -253,12 +291,13 @@ class Console:
     async def websocket(self, request):
         if len(self.sockets) >= LIMITS["sockets"]:
             return denied(429)
-        token, peer = request[SESSION], Peer()
+        token, peer = request[SESSION], Peer(view_id=secrets.randbelow(2**52) + 1)
         ws = web.WebSocketResponse(compress=False, max_msg_size=LIMITS["message_bytes"],
                                    autoclose=False, autoping=False, timeout=.5)
         self.sockets[peer] = token, ws
         try:
-            await ws.prepare(request)
+            async with asyncio.timeout(self.limits["http_timeout"]):
+                await ws.prepare(request)
             if not self.auth.valid(token):
                 return ws
             await self.conversation(ws, token, peer)
@@ -273,10 +312,15 @@ class Console:
                         await send(ws, "released", reason="protocol")
                 except (ConnectionError, TimeoutError):
                     pass
-        except (ConnectionError, TimeoutError):
+        except TimeoutError:
+            if not ws.prepared:
+                return denied(408)
+        except ConnectionError:
             pass
         finally:
             self.sockets.pop(peer, None)
+            if peer.viewer:
+                log.info("viewer_lost")
             # A cancelled handshake can have a pending controller claim.
             await self.relay.call(peer, ("detach",))
             if ws.prepared and not ws.closed:
@@ -286,7 +330,7 @@ class Console:
     async def send_state(self, ws, token, peer):
         info = self.summary(token)
         await send(ws, "state", controller=self.relay.owner is peer and not peer.revoked,
-                   release_status=info["release_status"], session=info["session"],
+                   release_status=info["release_status"], session=info["session"], manual=info["manual"],
                    capture_fps=info["capture"]["fps"], frame_age_ms=info["capture"]["frame_age_ms"],
                    stream_fps=info["stream"]["fps"], held_keys=info["held"]["keys"],
                    held_buttons=info["held"]["mouse_buttons"])
@@ -329,7 +373,7 @@ class Console:
                 continue
             if msg.type in (WSMsgType.CLOSE, WSMsgType.CLOSING, WSMsgType.CLOSED, WSMsgType.ERROR):
                 break
-            budget.take()
+            require(budget.take(), "rate_limit")
             if msg.type == WSMsgType.PING:
                 async with asyncio.timeout(.4):
                     await ws.pong(msg.data)
@@ -347,8 +391,9 @@ class Console:
                 controller = await self.relay.call(peer, command) == "controller"
                 ready = True
                 await send(ws, "hello", version=1, ok=True, controller=controller,
+                           view_id=peer.view_id if controller else None, manual=self.relay.manual(),
                            modes=self.modes, release_status=self.relay.release_status,
-                           limits=LIMITS, deadman_ms=self.relay.deadman_ms,
+                           limits=self.limits, deadman_ms=self.relay.deadman_ms,
                            session=self.relay.session.snapshot, **self.extensions())
                 continue
             require(kind != "hello")
@@ -363,7 +408,11 @@ class Console:
                     await send(ws, "session_ack", **result, release_status=self.relay.release_status,
                                session=self.relay.session.snapshot)
                     continue
-                if result == "session_active":
+                if kind == "enable_input":
+                    await send(ws, "manual_ack", ok=result == "ok",
+                               reason=None if result == "ok" else result, manual=self.relay.manual())
+                    continue
+                if result in ("session_active", "input_disabled", "capture_unavailable", "view_unavailable"):
                     await send(ws, "error", code=result, message="Manual input unavailable")
                     continue
                 if result == "key_limit":
@@ -373,6 +422,7 @@ class Console:
                     continue
                 require(result == "ok", "unavailable")
             elif kind == "session":
+                log.info("viewer_session_rejected")
                 snapshot = self.relay.session.snapshot
                 await send(ws, "session_ack", id=command[2], command=command[1], ok=False,
                            reason="read_only", seq=snapshot["seq"], session=snapshot,

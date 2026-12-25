@@ -6,6 +6,7 @@ import sys
 import time
 import traceback
 from urllib.parse import urlsplit
+from unittest.mock import patch
 
 from aiohttp import web
 from server.app import Console
@@ -41,13 +42,17 @@ async def exercise(browser, host, sink, origin, edges):
     page = await tab()
     await page.fill("#code", host.auth.code)
     await page.click("#pair button")
-    await page.wait_for_selector("#combo-bar button:enabled")
+    await page.wait_for_selector("#paste-open:enabled")
+    assert await page.is_disabled("#combo-bar button:first-child")
+    assert not await page.evaluate("async () => (await ConsoleCore.sequence([['KeyA']])).ok")
+    assert "key_sequence" not in sent
     assets = {"/assets/" + name + ".js" for name in ("keys", "hud", "diag", "bridge")}
     await page.wait_for_function("typeof ConsoleBridge === 'object'")
     assert assets <= requests and not await page.evaluate("ConsoleBridge.active")
     print("PASS optional assets and inactive desktop bridge")
 
     await page.click("#arm")
+    await page.wait_for_selector("#surface.active")
     before = sink.releases
     await page.click("#combo-bar button:first-child")
     await page.wait_for_selector('#extras-status:has-text("Sent Ctrl")')
@@ -55,6 +60,7 @@ async def exercise(browser, host, sink, origin, edges):
         ("LCTRL", True), ("LALT", True), ("DELETE", True), ("DELETE", False), ("LALT", False), ("LCTRL", False)]
     assert edges[3][2] - edges[2][2] >= .05
     assert not sink.keys and before == sink.releases and "release_all" not in sent
+    assert sent.index("enable_input") < sent.index("key_sequence")
     assert await page.evaluate("document.activeElement.id === 'surface'")
     print("PASS ordered combo edges, hold time and retained focus")
 
@@ -67,6 +73,8 @@ async def exercise(browser, host, sink, origin, edges):
     edges.clear()
     await paste("Hello, World!\n")
     await page.wait_for_selector('#extras-status:has-text("Typed 14")')
+    await until(lambda: not host.relay.armed)
+    assert sent.count("enable_input") == 2 and await page.is_disabled("#combo-bar button:first-child")
     expected = []
     for step in ("LSHIFT H", "E", "L", "L", "O", "COMMA", "SPACE", "LSHIFT W", "O", "R", "L", "D", "LSHIFT 1", "ENTER"):
         expected.extend((key, True) for key in step.split())
@@ -87,6 +95,49 @@ async def exercise(browser, host, sink, origin, edges):
         await asyncio.sleep(.15)
         assert not sink.keys and sent.count("key_sequence") == count + 1
     print("PASS Esc, blur and STOP terminate paste without replay")
+
+    # Hold the successful reply after the host grants input. Cancelling here
+    # must prevent even the first chunk when that reply finally reaches us.
+    count = sent.count("key_sequence")
+    granted, resume = asyncio.Event(), asyncio.Event()
+    call = host.relay.call
+
+    async def delay_enable(peer, command):
+        result = await call(peer, command)
+        if command[0] == "enable_input" and result == "ok":
+            granted.set()
+            await resume.wait()
+        return result
+
+    with patch.object(host.relay, "call", delay_enable):
+        try:
+            await paste("delayed")
+            await asyncio.wait_for(granted.wait(), 2)
+            assert sent.count("key_sequence") == count
+            await page.keyboard.press("Escape")
+        finally:
+            resume.set()
+        await until(lambda: not host.relay.armed)
+        await page.wait_for_selector("#arm:enabled")
+        assert sent.count("key_sequence") == count and not sink.keys
+        assert await page.is_disabled("#combo-bar button:first-child")
+    print("PASS cancelled typing ignores a late successful manual acknowledgement")
+
+    count = sent.count("key_sequence")
+    await paste("a" * 96)
+    await until(lambda: sink.keys)
+    selected = next(iter(host.streams))
+    with patch.object(selected, "frame_sent"):
+        selected.last = time.monotonic() - 2
+        await page.wait_for_selector('#alert-chip:has-text("STALE VIDEO")')
+        assert await page.is_disabled("#paste-open") and await page.is_disabled("#arm")
+        assert await page.is_enabled("#stop") and await page.is_enabled("#session-emergency")
+        assert not sink.keys and not host.relay.armed and host.capture.ready()
+        assert await page.evaluate("ConsoleBridge.status(ConsoleCore.state(), 1).video === 'stale'")
+    await page.wait_for_selector("#arm:enabled")
+    assert await page.is_disabled("#combo-bar button:first-child") and not host.relay.armed
+    assert sent.count("key_sequence") == count + 1
+    print("PASS stalled controller video disarms typing and recovery needs explicit enable")
 
     viewer = await tab()
     await viewer.wait_for_selector('#role:has-text("Read-only")')
@@ -113,6 +164,7 @@ async def exercise(browser, host, sink, origin, edges):
         for mode in ("fit", "actual", "fill"):
             await page.select_option("#view-mode", mode)
             await page.click("#arm")
+            await page.wait_for_selector("#surface.active")
             sink.position = None
             await page.click("#surface")
             await until(lambda: sink.position)

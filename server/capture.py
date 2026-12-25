@@ -1,5 +1,6 @@
 """Read on demand. Share a single latest frame between viewers."""
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import logging
 import threading
@@ -106,7 +107,10 @@ class Capture:
         self.lock = threading.Condition()
         self.done = threading.Event()
         self.thread = threading.Thread(target=self._produce, daemon=True, name="capture-relay")
-        self.encoders = asyncio.Semaphore(2)
+        # Keep encoding off the default executor used for shutdown joins.
+        self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="capture-encode")
+        self._slots = asyncio.BoundedSemaphore(2)
+        self._jobs = set()
 
     def start(self):
         self.thread.start()
@@ -128,39 +132,62 @@ class Capture:
             return dict(width=0, height=0, fps=0, frame_age_ms=None, available=False)
         h, w = frame.pixels.shape[:2]
         age = frame.age()
-        return dict(width=w, height=h, fps=frame.fps if age < 2000 else 0,
-                    frame_age_ms=age, available=age < 2000)
+        available = not self.failed and not self.done.is_set() and age < 2000
+        return dict(width=w, height=h, fps=frame.fps if available else 0,
+                    frame_age_ms=age, available=available)
 
     def ready(self):
         frame = self.latest
         return (frame is not None and not self.failed and not self.done.is_set()
                 and frame.age() < 2000)
 
+    def _encoded(self, job):
+        self._jobs.remove(job)
+        self._slots.release()
+        if not job.cancelled():
+            job.exception()  # The stream may have disconnected during encoding.
+
     async def jpeg(self, after, width, quality):
-        deadline = time.monotonic() + 3
-        while not self.done.is_set() and time.monotonic() < deadline:
-            if self.failed:
-                raise OSError("capture unavailable")
-            async with self.encoders:
+        async with asyncio.timeout(3):
+            while not self.done.is_set() and not self.failed:
+                # Wait before selecting a frame. Only the worker's completion
+                # returns the permit, even if its HTTP handler is cancelled.
+                await self._slots.acquire()
                 current = self.latest
-                if current and current.seq > after and current.age() < 1000:
-                    payload = await asyncio.to_thread(encode, current, width, quality)
-                    if current.age() < 1000:
+                if self.ready() and current and current.seq > after and current.age() < 1000:
+                    try:
+                        job = asyncio.get_running_loop().run_in_executor(
+                            self._pool, encode, current, width, quality)
+                    except BaseException:
+                        self._slots.release()
+                        raise
+                    self._jobs.add(job)
+                    job.add_done_callback(self._encoded)
+                    payload = await asyncio.shield(job)
+                    if self.ready() and current.age() < 1000:
                         return current.seq, payload
-            current = None
-            await asyncio.sleep(0.01)
-        raise OSError("no fresh frame")
+                    del job, payload
+                else:
+                    self._slots.release()
+                del current
+                await asyncio.sleep(.01)
+        raise OSError("capture unavailable")
 
     async def stop(self):
         self.done.set()
+        self._pool.shutdown(wait=False)
         with self.lock:
             self.lock.notify()
+        deadline = time.monotonic() + 1
         if self.thread.is_alive():
             await asyncio.to_thread(self.thread.join, 1)
         self.latest = None
-        if self.thread.is_alive():
+        if self._jobs:
+            await asyncio.wait(self._jobs, timeout=max(0, deadline - time.monotonic()))
+        if self.thread.is_alive() or self._jobs:
             log.error("capture_stop_timeout")
             raise RuntimeError("capture shutdown unconfirmed")
+        await asyncio.to_thread(self._pool.shutdown)
 
     def _produce(self):
         seq = 0

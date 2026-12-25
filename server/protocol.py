@@ -49,7 +49,7 @@ def parse(raw):
     if kind in ("ping", "heartbeat"):
         require(fields == {"t"} and type(d["t"]) in (int, float) and 0 <= d["t"] < 2**53)
         return kind, d["t"]
-    if kind == "release_all":
+    if kind in ("release_all", "enable_input"):
         require(not fields)
         return kind,
     if kind == "session":

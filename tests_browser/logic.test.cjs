@@ -2,6 +2,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
 const {framePoint, retryDelay, presets, browserShortcut, wheelNotches, inputPolicy, releaseLabel} = require("../web/app.js");
 
 test("only a completed host write permits manual input or takeover on a reporting host", () => {
@@ -79,4 +81,141 @@ test("browser shortcuts are local and normal modifier combinations pass through"
   for (const code of ["ControlLeft","AltRight","ShiftRight","ArrowUp","KeyA"]) {
     assert.ok(!browserShortcut({code, ctrlKey:true}));
   }
+});
+
+// Exercise the actual event handlers with an in-memory DOM and socket.
+async function consolePage(controller = true) {
+  const elements = new Map();
+  function element() {
+    const handlers = {};
+    return {
+      dataset: {}, classList: {toggle() {}, remove() {}, add() {}},
+      addEventListener(name, handler) { handlers[name] = handler; },
+      fire(name, event = {}) { handlers[name]({preventDefault() {}, ...event}); },
+      focus() { document.activeElement = this; }, removeAttribute() {}, setAttribute() {},
+      requestPointerLock() {}, cloneNode: element,
+      replaceWith(next) { elements.set("screen", next); }
+    };
+  }
+  function el(id) {
+    if (id === "pair") return null;
+    if (!elements.has(id)) elements.set(id, element());
+    return elements.get(id);
+  }
+  const document = {...element(), getElementById: el};
+  const window = element(), sent = [], timers = new Set();
+  const session = {state: "idle", seq: 0, pending: null};
+  let socket;
+  class WebSocket {
+    static OPEN = 1;
+    constructor() { socket = this; this.readyState = 1; }
+    send(raw) { sent.push(JSON.parse(raw)); }
+    close() {}
+  }
+  el("quality").value = "medium";
+  vm.runInNewContext(fs.readFileSync(require.resolve("../web/app.js"), "utf8"), {
+    document, window, WebSocket, performance, AbortSignal, URLSearchParams, location: {},
+    fetch: async () => ({ok: true, json: async () => ({ok: true, session})}),
+    setTimeout(fn, ms) { const t = {fn, ms}; timers.add(t); return t; },
+    clearTimeout(t) { timers.delete(t); }, setInterval() {}, clearInterval() {}
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const receive = data => socket.onmessage({data: JSON.stringify(data)});
+  const state = changes => receive({type: "state", controller, frame_age_ms: 10, session,
+    manual: {ready: true, armed: false}, ...changes});
+  socket.onopen();
+  receive({type: "hello", version: 1, ok: true, controller, session, release_status: "sent",
+    view_id: controller ? 7 : null, manual: {ready: false, armed: false}});
+  el("screen").naturalWidth = 1280;
+  el("screen").onload();
+  const key = () => window.fire("keydown", {code: "KeyA", target: el("surface")});
+  const ack = () => receive({type: "manual_ack", ok: true, manual: {ready: true, armed: true}});
+  return {el, window, sent, timers, receive, state, key, ack};
+}
+
+test("manual input needs fresh timing, a controller stream and a host acknowledgement", async () => {
+  const {el, sent, state, key, ack} = await consolePage();
+  assert.match(el("screen").src, /&view=7$/);
+  assert.ok(el("arm").disabled);
+  for (const age of [undefined, null, -1, 2000]) {
+    state({frame_age_ms: age});
+    assert.ok(el("arm").disabled);
+  }
+  state({manual: {ready: false, blocked_reason: "view_unavailable"}});
+  assert.ok(el("arm").disabled && !el("error").hidden);
+  state();
+  assert.equal(el("arm").disabled, false);
+  el("arm").fire("click");
+  key();
+  assert.equal(sent.at(-1).type, "enable_input");
+  ack();
+  key();
+  assert.equal(sent.at(-1).type, "key");
+  state({manual: {ready: true, armed: false, last_loss: "capture_unavailable"}});
+  assert.equal(el("keys").textContent, 0);
+  assert.equal(el("input-state").textContent, "Input paused");
+  assert.match(el("error").textContent, /enable input again/);
+  key();
+  assert.equal(sent.filter(m => m.type === "key").length, 1);
+});
+
+test("Esc cancels a pending enable, late acknowledgement cannot rearm and STOP works without video", async () => {
+  const {el, window, sent, receive, state, ack} = await consolePage();
+  state();
+  el("arm").fire("click");
+  window.fire("keydown", {code: "Escape"});
+  assert.equal(sent.at(-1).type, "release_all");
+  ack();
+  receive({type: "released", reason: "manual"});
+  assert.equal(el("input-state").textContent, "Input paused");
+  el("rel").fire("click");
+  state({frame_age_ms: null});
+  assert.equal(el("arm").textContent, "Lock pointer");
+  assert.ok(el("arm").disabled);
+  assert.equal(el("stop").disabled, false);
+  el("stop").fire("click");
+  assert.equal(sent.filter(m => m.type === "release_all").length, 2);
+  assert.equal(el("session-emergency").disabled, false);
+  el("session-emergency").fire("click");
+  assert.equal(sent.at(-1).command, "emergency_release");
+});
+
+test("missing telemetry expires live input even with pongs and quality changes preserve a session", async () => {
+  const {el, timers, sent, receive, state, ack} = await consolePage();
+  state();
+  el("arm").fire("click");
+  ack();
+  receive({type: "pong", t: Date.now()});
+  [...timers].find(t => t.ms === 1990).fn();
+  assert.ok(el("arm").disabled);
+  assert.equal(sent.at(-1).type, "release_all");
+  receive({type: "released", reason: "manual"});
+  state({session: {state: "running", seq: 1}, manual: {ready: false, blocked_reason: "session_active"}});
+  const before = sent.length;
+  el("quality").value = "low";
+  el("quality").fire("change");
+  assert.match(el("screen").src, /width=854.*view=7/);
+  assert.equal(sent.length, before);
+  assert.ok(el("arm").disabled);
+  assert.equal(el("session-state").textContent, "Running");
+});
+
+test("a viewer cannot arm from the controller's healthy status", async () => {
+  const {el, sent, state} = await consolePage(false);
+  state({manual: {ready: true, armed: true}});
+  assert.ok(el("arm").hidden && el("stop").disabled);
+  assert.doesNotMatch(el("screen").src, /view=/);
+  el("arm").fire("click");
+  assert.deepEqual(sent.map(m => m.type), ["hello"]);
+});
+
+test("a rejected enable stays paused without interrupting an active session", async () => {
+  const {el, sent, receive, state, key} = await consolePage();
+  state();
+  el("arm").fire("click");
+  receive({type: "manual_ack", ok: false, reason: "session_active",
+    manual: {ready: false, armed: false, blocked_reason: "session_active"}});
+  key();
+  assert.deepEqual(sent.map(m => m.type), ["hello", "enable_input"]);
+  assert.ok(el("arm").disabled && !el("error").hidden);
 });

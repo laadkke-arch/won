@@ -128,7 +128,10 @@ class Lifeline(unittest.TestCase):
             self.assertEqual(child.wait(timeout=3), 0)
             self.assertFalse(file.exists())
             self.assertFalse(child.stdout.read())
-            self.assertEqual([json.loads(line)["event"] for line in child.stderr][-1], "stopped")
+            events = [json.loads(line)["event"] for line in child.stderr]
+            self.assertEqual([event for event in events if event.startswith(("cleanup_", "shutdown_"))],
+                             ["cleanup_started", "shutdown_started", "shutdown_complete", "cleanup_complete"])
+            self.assertEqual(events[-1], "stopped")
 
     def test_blocked_descriptor_does_not_block_exit(self):
         script = """

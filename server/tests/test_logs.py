@@ -110,8 +110,9 @@ handler.drain()
                 await pair()
                 state = await (await client.get("/api/state")).json()
                 self.assertTrue(state["controller"]["available"])
+                self.assertEqual((state["limits"]["http_limit"], state["limits"]["http_timeout"]), (7, 2.5))
 
-        with service("--lifeline-stdin") as (child, file):
+        with service("--lifeline-stdin", "--http-limit", "7", "--http-timeout", "2.5") as (child, file):
             url, code = file.read_text().splitlines()
             asyncio.run(asyncio.wait_for(check(url.split()[-1], code.split()[-1]), 30))
             child.stdin.close()

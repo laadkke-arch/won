@@ -379,6 +379,24 @@ class SessionSite(ConsoleCase):
         self.assertEqual(set(info["session"]), {"state", "pending", "last_error", "seq", "updated_ms"})
         self.assertEqual(list(self.engine.calls), ["start"])
 
+    async def test_quality_change_while_running_and_paused_keeps_session_reserved(self):
+        await self.pair()
+        ws = await self.connect()
+        await self.video(ws)
+        for number, command, state, quality in ((1, "start", "running", 85), (2, "pause", "paused", 60)):
+            await self.command(ws, command, number)
+            await self.wait(state)
+            await self.video(ws, quality)
+            await ws.send_json({"type": "enable_input"})
+            self.assertEqual((await receive(ws, "manual_ack"))["reason"], "session_active")
+            self.assertEqual(self.session.snapshot["state"], state)
+            self.assertEqual(self.engine.state, state)
+            self.assertTrue(self.host.capture.ready())
+        await self.command(ws, "stop", 3)
+        await self.wait("stopped")
+        self.assertFalse(self.host.relay.manual()["armed"])
+        await self.hold(ws)
+
     async def test_idempotence_precondition_and_command_order(self):
         await self.pair()
         ws = await self.connect()

@@ -3,7 +3,7 @@ from concurrent.futures import Future
 import json
 import time
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from server.app import Console
 from server.devices import FakeHID
@@ -58,10 +58,11 @@ class Simulated(unittest.TestCase):
     def setUp(self):
         self.sink = FakeHID()
         self.sink.key = Mock(wraps=self.sink.key)
-        self.relay = Relay(self.sink, clock=lambda: self.now)
+        self.relay = Relay(self.sink, capture_ready=lambda: True, clock=lambda: self.now)
         self.peer = Peer()
         self.previous = 0
         self.step(0, ("hello",))
+        self.assertEqual(self.step(0, ("enable_input",)), "ok")
 
     def step(self, ms, command=None, peer=None):
         self.now = ms / 1000
@@ -126,10 +127,49 @@ class Simulated(unittest.TestCase):
         self.step(1, ("key", "A", True))
         self.assertEqual(self.step(2, COMMAND)["reason"], "input_held")
         self.step(3, ("release_all",))
+        self.assertEqual(self.step(3, COMMAND), "input_disabled")
+        self.step(3, ("enable_input",))
         self.step(4, COMMAND)
         self.assertEqual(self.step(5, COMMAND)["reason"], "busy")
         self.step(6, ("release_all",))
+        self.step(6, ("enable_input",))
         self.assertEqual(self.step(7, COMMAND)["reason"], "busy")
+
+    def test_video_expires_between_admission_and_first_edge(self):
+        # Loop check, command admission, then the independently paced edge.
+        self.relay.session.capture_ready = Mock(side_effect=[True, True, False])
+        self.assertTrue(self.step(0, COMMAND)["ok"])
+        self.assertFalse(self.relay.armed)
+        self.assertEqual(self.sink.edges, 0)
+        self.assertEqual(self.sink.releases, 1)
+        self.assertEqual(self.peer.sequence_done, dict(id=7, ok=False, steps_done=0,
+                                                      reason="capture_unavailable"))
+
+    def test_replacing_selected_view_before_next_edge_disarms(self):
+        self.step(0, ("release_all",))
+        self.peer.view_id = 1
+        self.peer.view_ready = lambda: True
+        self.step(0, ("enable_input",))
+        self.assertTrue(self.step(0, COMMAND)["ok"])
+        self.peer.view_ready = lambda: True
+        self.step(8, ("heartbeat", 1))
+        self.assertEqual(self.peer.sequence_done["reason"], "view_unavailable")
+        self.assertEqual(self.sink.edges, 1)
+        self.assertFalse(self.sink.keys or self.relay.armed)
+        self.assertEqual(self.step(9, COMMAND), "input_disabled")
+
+    def test_capture_stalls_during_hold_and_never_resumes(self):
+        self.assertTrue(self.step(0, COMMAND)["ok"])
+        self.step(8)
+        self.assertEqual(self.sink.keys, {"LCTRL", "LALT"})
+        self.relay.session.capture_ready = lambda: False
+        self.step(9)
+        self.assertEqual(self.peer.sequence_done["reason"], "capture_unavailable")
+        self.assertFalse(self.sink.keys or self.relay.armed)
+        self.relay.session.capture_ready = lambda: True
+        self.step(16)
+        self.assertEqual(self.sink.edges, 2)
+        self.assertEqual(self.step(17, COMMAND), "input_disabled")
 
 
 class Realtime(unittest.IsolatedAsyncioTestCase):
@@ -139,6 +179,7 @@ class Realtime(unittest.IsolatedAsyncioTestCase):
         await self.relay.start()
         self.addAsyncCleanup(self.relay.stop)
         await self.call(("hello",))
+        self.assertEqual(await self.call(("enable_input",)), "ok")
 
     async def call(self, command):
         return await self.relay.call(self.peer, command)
@@ -169,6 +210,8 @@ class Realtime(unittest.IsolatedAsyncioTestCase):
         self.peer.sequence_done = None
         await self.call(("session", "emergency_release", 2))
         await until(lambda: session.manual_allowed)
+        self.assertEqual(await self.call(COMMAND), "input_disabled")
+        await self.call(("enable_input",))
         await self.call(COMMAND)
         await self.call(("session", "emergency_release", 3))
         self.assertEqual(self.peer.sequence_done["reason"], "released")
@@ -185,6 +228,56 @@ class Realtime(unittest.IsolatedAsyncioTestCase):
 
 
 class Wire(ConsoleCase):
+    async def test_sequence_requires_capture_controller_stream_and_grant(self):
+        await self.pair()
+        ws = await self.connect()
+
+        async def rejected(reason):
+            await ws.send_json(MESSAGE)
+            self.assertEqual((await receive(ws, "error"))["code"], reason)
+            self.assertEqual(self.sink.edges, 0)
+
+        await rejected("capture_unavailable")
+        viewer = await self.get("/stream.mjpg?width=320")
+        self.addCleanup(viewer.close)
+        await rejected("view_unavailable")
+        await self.video(ws)
+        await rejected("input_disabled")
+        await self.arm(ws)
+        await ws.send_json(dict(type="release_all"))
+        await receive(ws, "released")
+        await rejected("input_disabled")
+
+    async def test_controller_stream_loss_aborts_sequence_despite_healthy_viewer(self):
+        await self.pair()
+        ws = await self.connect()
+        viewer = await self.get("/stream.mjpg?width=320")
+        self.addCleanup(viewer.close)
+        await self.arm(ws)
+        selected = next(s for s in self.host.streams if s.quality == 60)
+        with self.assertLogs("adjust", level="INFO") as audit:
+            await ws.send_json(dict(MESSAGE, hold_ms=250))
+            self.assertTrue((await receive(ws, "sequence_ack"))["ok"])
+            await until(lambda: self.sink.keys)
+            with patch.object(selected, "frame_sent"):
+                selected.last = time.monotonic() - 2
+                await ws.send_json(dict(type="heartbeat", t=1))
+                result = await receive(ws, "sequence_done")
+                self.assertEqual((result["ok"], result["steps_done"], result["reason"]),
+                                 (False, 0, "view_unavailable"))
+                await until(lambda: not self.sink.keys)
+                self.assertTrue(any(s.fresh() for s in self.host.streams))
+                self.assertFalse(self.host.relay.armed)
+        self.assertIn("manual_video_lost", [entry.getMessage() for entry in audit.records])
+        self.assertIn("sequence_aborted", [entry.getMessage() for entry in audit.records])
+        await until(lambda: self.host.relay.manual()["ready"])
+        await ws.send_json(MESSAGE)
+        self.assertEqual((await receive(ws, "error"))["code"], "input_disabled")
+        await self.arm(ws)
+        await ws.send_json(MESSAGE)
+        self.assertTrue((await receive(ws, "sequence_ack"))["ok"])
+        self.assertTrue((await receive(ws, "sequence_done"))["ok"])
+
     async def test_advertisement_and_legacy_messages(self):
         await self.pair()
         ws = await self.connect(hello=False)
@@ -211,6 +304,7 @@ class Wire(ConsoleCase):
         viewer = await self.connect(False)
         await viewer.send_json(MESSAGE)
         self.assertEqual((await receive(viewer, "error"))["code"], "read_only")
+        await self.arm(ws)
         began = time.monotonic()
         await ws.send_json(MESSAGE)
         self.assertTrue((await receive(ws, "sequence_ack"))["ok"])
@@ -227,6 +321,7 @@ class Wire(ConsoleCase):
         await ws.send_json(dict(type="release_all"))
         await receive(ws, "released")
         await until(lambda: self.host.relay.session.manual_allowed)
+        await self.arm(ws)
         await ws.send_json(dict(MESSAGE, hold_ms=250))
         await receive(ws, "sequence_ack")
         await until(lambda: self.sink.keys)

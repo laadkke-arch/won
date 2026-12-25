@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import logging
 import os
 from pathlib import Path
 import shutil
@@ -9,11 +10,73 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.request
+from unittest.mock import AsyncMock, patch
 
-from server.__main__ import ROOT, arguments
+from server.__main__ import ROOT, arguments, buffered_events, serve
+from server.devices import FakeHID
+from server.relay import Peer, Relay
+
+
+class Foreground(unittest.IsolatedAsyncioTestCase):
+    async def test_audit_backpressure_does_not_block_release_or_relay_shutdown(self):
+        entered, finish = threading.Event(), threading.Event()
+
+        class SlowLog(io.StringIO):
+            def write(self, value):
+                entered.set()
+                finish.wait(3)
+                return super().write(value)
+
+        stream = SlowLog()
+        logger, handler = logging.Logger("test", logging.INFO), logging.StreamHandler(stream)
+        logger.addHandler(handler)
+        relay, peer = Relay(FakeHID(), capture_ready=lambda: True), Peer()
+        with (patch("server.__main__.log", logger), patch("server.relay.log", logger),
+              buffered_events(handler)):
+            try:
+                logger.info("ready")
+                self.assertTrue(entered.wait(1))
+                for _ in range(300):
+                    logger.info("session_running")
+                await relay.start()
+                await relay.call(peer, ("hello",))
+                await relay.call(peer, ("enable_input",))
+                await relay.call(peer, ("key", "A", True))
+                self.assertTrue(relay.sink.keys)
+                self.assertEqual(await relay.call(peer, ("release_all",)), "ok")
+                self.assertFalse(relay.sink.keys)
+                await relay.stop()
+                self.assertTrue(relay.sink.closed)
+            finally:
+                finish.set()
+                await relay.stop()
+        self.assertEqual(stream.getvalue().count("session_running"), 256)
+        self.assertIn("audit_overflow", stream.getvalue())
+
+    async def test_stop_without_tunnel_cleans_up(self):
+        # Drive the signal callback on every platform, with no listener or files.
+        with (patch("server.__main__.os") as platform,
+              patch("server.__main__.signal.signal") as register,
+              patch("server.__main__.socket.create_server") as create,
+              patch("aiohttp.web.SockSite") as site,
+              patch("server.__main__.CONNECTION") as path,
+              patch("server.__main__.connection") as publish,
+              patch("server.__main__.close_tunnel") as close_tunnel,
+              self.assertLogs("adjust", level="INFO") as events):
+            platform.name = "nt"
+            platform.getpid.return_value = 1
+            create.return_value.__enter__.return_value.getsockname.return_value = ("127.0.0.1", 1234)
+            site.return_value.start = AsyncMock()
+            publish.side_effect = lambda *_: register.call_args.args[1](None, None)
+            await serve(arguments(["start", "--fake-hid", "--fake-capture"]), io.StringIO())
+            path.unlink.assert_called_once_with(missing_ok=True)
+            close_tunnel.assert_not_awaited()
+            self.assertIn("shutdown_complete", [record.getMessage() for record in events.records])
+            self.assertEqual(events.records[-1].getMessage(), "stopped")
 
 
 @unittest.skipUnless(sys.platform == "linux" and hasattr(os, "pidfd_open"),

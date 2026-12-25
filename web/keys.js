@@ -59,6 +59,7 @@ const ConsoleKeys = (() => {
     const reasons = {
       input_held: "Release held input.", busy: "Another sequence is running.", timeout: "Timed out.",
       input: "Interrupted.", released: "Cancelled.", offline: "Offline.", unfocused: "Window inactive.",
+      capture_unavailable: "Capture lost.", view_unavailable: "Video interrupted.",
       session_active: "Session active.", rejected: "Request rejected.", invalid: "Invalid keys.",
       unsupported: "Unsupported by host.", unavailable: "Manual input unavailable."
     };
@@ -82,7 +83,9 @@ const ConsoleKeys = (() => {
       if (visible) get("extras").hidden = false;
       const {keys, buttons, sequencing} = state.local;
       open.disabled = !state.manual || sequencing || typing;
-      for (const button of bar.children) button.disabled = open.disabled || !!keys || !!buttons;
+      for (const button of bar.children) {
+        button.disabled = open.disabled || state.input !== "live" || !!keys || !!buttons;
+      }
       cancel.hidden = !typing;
       if (dialog.open) {
         if (!visible || !["idle", "stopped"].includes(state.session?.state)) dialog.close();
@@ -129,6 +132,7 @@ const ConsoleKeys = (() => {
     get("paste-close").onclick = () => dialog.close();
     dialog.onclose = clear;
     window.addEventListener("pagehide", clear);
+    cancel.onmousedown = event => event.preventDefault();
     cancel.onclick = core.release;
     send.onclick = async () => {
       if (send.disabled) return;
@@ -139,12 +143,20 @@ const ConsoleKeys = (() => {
       typing = true;
       update();
       let done = 0;
-      for (const run of runs) {
-        if (!core.state().manual) break;
-        status.textContent = "Typing " + done + " / " + steps.length;
-        const result = await core.sequence(run);
-        done += result.steps_done || 0;
-        if (!result.ok) break;
+      status.textContent = "Waiting for the host to enable typing…";
+      if (await core.enableTyping()) {
+        try {
+          for (const run of runs) {
+            const state = core.state();
+            if (!state.manual || state.input !== "live") break;
+            status.textContent = "Typing " + done + " / " + steps.length;
+            const result = await core.sequence(run);
+            done += result.steps_done || 0;
+            if (!result.ok) break;
+          }
+        } finally {
+          core.pauseInput();
+        }
       }
       typing = false;
       status.textContent = done === steps.length ? "Typed " + done + " characters" :

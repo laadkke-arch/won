@@ -54,6 +54,6 @@ npm.cmd run test:e2e
 npm.cmd audit
 ```
 
-The first command includes static security checks. The second opens real Electron windows and runs a 60-second demo exercise. It requires the Python environment, Git history containing `a721010`, a free checkout lock and a desktop session. It uses temporary app data, fake devices and loopback. The legacy fixture extracts only the original tracked server and web files. See [verification](../VERIFICATION.md) for results and remaining checks.
+The first command includes static security checks. The second opens real Electron windows and runs a 60-second demo exercise. It requires the Python environment, Git history containing `0d1121b`, a free checkout lock and a desktop session. It uses temporary app data, fake devices and loopback. The legacy fixture extracts only the original tracked server and web files. See [verification](../VERIFICATION.md) for results and remaining checks.
 
 Before distribution, decide licensing and notices, review packaging, disable run-as-Node, environment options and inspection arguments, enforce archive-only loading and integrity, and remove extra local-file privileges.

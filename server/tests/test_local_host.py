@@ -33,6 +33,7 @@ class LocalHost(unittest.IsolatedAsyncioTestCase):
             await until(lambda: self.engine.output is not None)
 
     async def test_manual_and_engine_holds_never_overlap_or_replay(self):
+        self.assertEqual(await self.relay.call(self.peer, ("enable_input",)), "ok")
         await self.relay.call(self.peer, ("button", 0, True, None))
         self.assertEqual(self.sink.buttons, {0})
         await self.transition("start", "running")
@@ -56,6 +57,8 @@ class LocalHost(unittest.IsolatedAsyncioTestCase):
         await self.transition("takeover", "stopped")
         current.send("B", True)
         self.assertIsNone(self.engine.output)
+        self.assertEqual(await self.relay.call(self.peer, ("key", "C", True)), "input_disabled")
+        self.assertEqual(await self.relay.call(self.peer, ("enable_input",)), "ok")
         self.assertEqual(await self.relay.call(self.peer, ("key", "C", True)), "ok")
         self.assertEqual(self.sink.keys, {"C"})
         await self.transition("start", "running")

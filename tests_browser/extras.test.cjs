@@ -79,7 +79,7 @@ test("bridge has a fixed schema and accepts only display preferences and limited
   const core = {setQuality: v => v === "sharp", setPointer: () => assert.fail()};
   assert.deepEqual(bridge.display(core, {quality: "sharp", pointer: "bad", sound: 1, hud: "true"}, () => null),
     {ok: true, applied: ["quality"]});
-  for (const name of ["start", "resume", "sequence", "unknown"]) {
+  for (const name of ["start", "resume", "enable_input", "enableTyping", "sequence", "unknown"]) {
     assert.deepEqual(await bridge.handle(core, {name}), {ok: false, reason: "unsupported"});
   }
   assert.deepEqual(Object.keys(app).sort(), "presets retryDelay framePoint wheelNotches browserShortcut inputPolicy releaseLabel".split(" ").sort());

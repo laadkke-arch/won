@@ -1,8 +1,11 @@
 """Session transitions are serialized with input and deadlines on the relay."""
+import logging
 import threading
 import time
 
 from .engine import TIMEOUT, EngineRun, EngineStatus, SessionEngine
+
+log = logging.getLogger("adjust")
 
 TRANSITIONS = {
     "start": (("idle", "stopped"), "starting", "running"),
@@ -12,6 +15,13 @@ TRANSITIONS = {
     "takeover": (("paused",), "stopping", "stopped"),
 }
 COMMANDS = (*TRANSITIONS, "emergency_release")
+# Log only precomputed event names. Adapter objects and request values never
+# become logging arguments, including on a failed transition.
+DECISIONS = {name: (f"session_{name}_rejected", f"session_{name}_accepted") for name in COMMANDS}
+OUTCOMES = {name: f"session_{name}" for name in ("idle", "running", "paused", "stopped")}
+FAULTS = {name: f"session_fault_{name}" for name in (
+    "capture_unavailable", "engine_exit", "engine_timeout", "engine_fault",
+    "release_timeout", "release_failed", "hid_fault")}
 
 
 class Session:
@@ -31,6 +41,10 @@ class Session:
         self.snapshot = dict(state=state, pending=pending, last_error=error,
                              seq=self.snapshot.get("seq", -1) + 1,
                              updated_ms=time.time_ns() // 1_000_000)
+        if state == "fault":
+            log.warning(FAULTS.get(error, "session_fault"))
+        elif not pending:
+            log.info(OUTCOMES.get(state, "session_unknown"))
 
     def verify_stopped(self):
         """Do not give an unknown or already running adapter manual access."""

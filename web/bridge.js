@@ -55,7 +55,8 @@ const ConsoleBridge = (() => {
     let n = 0, last;
     function publish(force) {
       const s = core.state(), alert = typeof ConsoleHud === "object" ? ConsoleHud.alert : "none";
-      const key = [s.link, s.controller, s.session?.state, s.session?.pending, s.release_status, s.input, alert].join("/");
+      const key = [s.link, s.controller, s.session?.state, s.session?.pending, s.release_status,
+        s.input, s.video, alert].join("/");
       if (force || key !== last) {
         last = key;
         shell.publish(status(s, ++n, alert));

@@ -167,8 +167,8 @@ test("T-E7/13 navigation, popups, permissions, requests and development tools", 
   assert.ok(page.url() === origin);
   await app.evaluate(({webContents}) => webContents.getAllWebContents().find(w =>
     w.getURL().startsWith("http")).openDevTools({mode: "detach"}));
-  await wait(500);
-  assert.ok(await app.evaluate(({webContents}) => webContents.getAllWebContents().some(w => w.isDevToolsOpened())));
+  await until(() => app.evaluate(({webContents}) => webContents.getAllWebContents().some(w =>
+    w.getURL().startsWith("http") && w.isDevToolsOpened())), 5000);
 });
 
 test("T-E9 window focus loss pauses input and ends a running session", async t => {
@@ -285,7 +285,7 @@ async function legacy(t) {
   const script = [
     "import io, os, subprocess, tarfile, tempfile, threading, asyncio, sys",
     "tmp = tempfile.TemporaryDirectory()",
-    "archive = subprocess.check_output(['git','archive','a721010','server','web'])",
+    "archive = subprocess.check_output(['git','archive','0d1121b','server','web'])",
     "tarfile.open(fileobj=io.BytesIO(archive)).extractall(tmp.name, filter='data')",
     "os.chdir(tmp.name)",
     "sys.path.insert(0, tmp.name)",
@@ -312,7 +312,7 @@ async function legacy(t) {
   return {url: "http://127.0.0.1:" + port, code};
 }
 
-test("T-E8/12 temporary URLs, profile privacy, fresh pairing and a721010 observed STOP", async t => {
+test("T-E8/12 temporary URLs, profile privacy, fresh pairing and 0d1121b observed STOP", async t => {
   const {url, code} = await legacy(t);
   const {app, shell, view, data} = await launch(t);
   await shell.fill("#nickname", "Bench");
@@ -328,6 +328,12 @@ test("T-E8/12 temporary URLs, profile privacy, fresh pairing and a721010 observe
   await page.click("#pair button");
   await shell.waitForSelector('#role:text-is("Controller")');
   await shell.waitForSelector('#state:has-text("Page adapter")');
+  await page.click("#arm");
+  await page.waitForSelector("#surface.active");
+  assert.equal(await page.evaluate(() => typeof window.ConsoleCore), "undefined");
+  assert.match(await page.getAttribute("#screen", "src"), /[?&]view=\d+/);
+  await page.click("#stop");
+  await page.waitForSelector('#input-state:text-is("Input paused")');
   await session(page);
   await shell.click("#stop");
   await shell.waitForSelector('#report:has-text("observed, not acknowledged"):has-text("Engine stopped")');

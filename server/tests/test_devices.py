@@ -142,11 +142,12 @@ class Safety(unittest.IsolatedAsyncioTestCase):
 
     async def test_physical_fault_disables_control(self):
         sink = FakeHID()
-        relay = Relay(sink)
+        relay = Relay(sink, capture_ready=lambda: True)
         peer = Peer()
         await relay.start()
         try:
             await relay.call(peer, ("hello",))
+            await relay.call(peer, ("enable_input",))
             await relay.call(peer, ("key", "A", True))
             with patch.object(sink, "button", side_effect=OSError()):
                 status = await relay.call(peer, ("button", 0, True, None))
@@ -160,11 +161,12 @@ class Safety(unittest.IsolatedAsyncioTestCase):
 
     async def test_stalled_tick_revokes_before_next_tick(self):
         sink = FakeHID()
-        relay = Relay(sink)
+        relay = Relay(sink, capture_ready=lambda: True)
         peer = Peer()
         await relay.start()
         try:
             await relay.call(peer, ("hello",))
+            await relay.call(peer, ("enable_input",))
             with patch.object(sink, "tick", side_effect=lambda: time.sleep(.15)):
                 await relay.call(peer, ("key", "A", True))
                 await until(lambda: peer.revoked == "deadman")
