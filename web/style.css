@@ -1,0 +1,129 @@
+:root {
+  color-scheme: dark;
+  --page: #0d1117;
+  --panel: #161d26;
+  --edge: #2e3948;
+  --muted: #a9b6c7;
+  --ink: #eff5fa;
+  --mint: #6ee6c2;
+  --pad: clamp(12px, 1.7vw, 32px);
+  font: 15px/1.5 system-ui, "Malgun Gothic", sans-serif;
+  color: var(--ink);
+  background: var(--page);
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body, h1, h2, h3, p { margin: 0 }
+body { overflow-wrap: anywhere; word-break: keep-all }
+p { color: var(--muted) }
+svg { width: 19px; height: 19px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.9;
+      stroke-linecap: round; stroke-linejoin: round }
+.identity, header, .session, button, .strip, .activity, .tools, .setting, .actions, footer {
+  display: flex; align-items: center; gap: 12px;
+}
+.identity { font-size: 18px; font-weight: 650; letter-spacing: -.035em; gap: 10px }
+.mark { width: 30px; height: 30px; color: var(--mint); stroke-width: 2.4 }
+button, input, select, kbd {
+  color: inherit; background: #1b2430; border: 1px solid #394759;
+  border-radius: 7px; font: inherit; line-height: 1.3; padding: 8px 12px;
+}
+button, select { cursor: pointer; font-size: 14px; min-height: 38px }
+button { justify-content: center; gap: 8px; font-weight: 600 }
+button:enabled:hover, select:hover { border-color: #91a4ba; filter: brightness(1.14) }
+button:active:enabled { filter: brightness(.92) }
+button:disabled { opacity: .55; cursor: default }
+:focus-visible { outline: 3px solid #96c8ff; outline-offset: 3px }
+.primary { background: var(--mint); color: #081f1a; border-color: transparent }
+#stop { background: #ff847d; border-color: transparent; color: #300504; font-weight: 800 }
+#stop span { font-weight: 650 }
+#help { margin-left: auto; background: transparent }
+.pairing {
+  min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 18px;
+  background-image: radial-gradient(#263545 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.card, dialog { width: min(100%, 420px); padding: clamp(22px, 5vw, 36px); background: var(--panel);
+  border: 1px solid #354253; border-radius: 16px; box-shadow: 0 16px 72px #0007 }
+.pairing h1 { margin: 36px 0 6px; font-size: 27px; letter-spacing: -.035em }
+.pairing label { display: block; margin: 25px 0 8px; font-size: 14px; font-weight: 600 }
+.pairing input { width: 100%; background: var(--page); font-size: 20px; letter-spacing: .15em; height: 48px }
+.pairing button { width: 100%; min-height: 46px; margin-top: 18px; font-size: 15px }
+.pairing button svg { margin-left: 6px }
+p[role=alert]:not(:empty) { margin-top: 12px; font-size: 14px; color: #ffaaa4 }
+.console { height: 100vh; height: 100dvh; display: flex; flex-direction: column }
+header, footer { padding: 12px var(--pad); background: #121820; gap: 16px; flex-wrap: wrap }
+header { border-bottom: 1px solid var(--edge) }
+.session { padding-left: 20px; border-left: 1px solid var(--edge); color: var(--muted); font-size: 14px }
+.light { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap }
+.light::before { content: ""; width: 8px; height: 8px; background: currentColor; border-radius: 50% }
+.light { color: #eac07c }
+.light.on { color: var(--mint) }
+.light.on::before { box-shadow: 0 0 0 4px #6ee6c21a }
+#role { background: #202934; color: #d8e1ee; border-radius: 5px; padding: 3px 8px; font-size: 13px }
+#error { padding: 8px var(--pad); color: #ffd3ab; background: #402919; font-size: 14px }
+.console main {
+  padding: 0 var(--pad); flex: 1 0 auto; min-height: 0;
+  display: grid; grid-template-rows: auto minmax(180px, 1fr) auto;
+}
+.strip, .tools { padding-block: 12px; font-size: 14px; color: var(--muted) }
+.strip { justify-content: space-between }
+.activity { flex-wrap: wrap; gap: 4px 18px; padding-left: 4px }
+#arm, #retry { flex: none }
+#surface {
+  min-width: 0; min-height: 0; position: relative; background: #030508;
+  border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--edge);
+  display: grid; place-items: center; user-select: none;
+}
+#surface.active { outline: 2px solid var(--mint); outline-offset: 1px; cursor: crosshair; touch-action: none }
+#screen { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: contain; pointer-events: none }
+#placeholder { font: 14px ui-monospace, monospace }
+.tools { gap: 24px; flex-wrap: wrap }
+.setting { gap: 10px }
+.tools button, .tools select { color: var(--ink) }
+.switch { display: inline-flex }
+.switch button { border-radius: 7px 0 0 7px; background: var(--panel); color: var(--muted) }
+.switch button + button { border-radius: 0 7px 7px 0; margin-left: -1px }
+.switch button[aria-pressed=true] { position: relative; color: var(--mint); background: #17332f; border-color: #43776d }
+.switch button:focus-visible { z-index: 1 }
+#full { margin-left: auto }
+footer { border-top: 1px solid var(--edge); color: var(--muted); gap: 6px clamp(14px, 2vw, 38px); font-size: 13px }
+footer span { display: flex; gap: 8px; align-items: baseline }
+footer b { font: 500 13px ui-monospace, monospace; color: var(--ink) }
+.keys { margin-left: auto }
+dialog { width: min(92vw, 470px); color: var(--ink) }
+dialog::backdrop { background: #060a10c9 }
+dialog .strip { padding: 0; color: var(--ink) }
+dialog h3 { font-size: 16px; margin: 20px 0 5px }
+dialog p { font-size: 14px }
+dialog strong { color: var(--ink) }
+kbd { padding: 1px 4px; font: 13px ui-monospace, monospace; color: var(--ink); border-radius: 4px }
+.actions { margin-top: 24px }
+@media (max-width: 920px) {
+  header, .tools { gap: 10px }
+  #stop span, #help span, #full span { display: none }
+  .session { padding-left: 10px }
+  footer { gap: 6px 16px }
+  .keys { margin-left: 0 }
+}
+@media (max-width: 720px) {
+  .identity { font-size: 16px; gap: 6px }
+  header, .strip, .tools, footer { padding-block: 8px }
+  .session { order: 1; width: 100%; padding: 0; border: 0 }
+  .tools { gap: 8px }
+  .setting:first-child { width: 100% }
+  .setting select { width: 0; flex: 1; padding-inline: 6px }
+  .activity { font-size: 13px; line-height: 1.35 }
+  button { padding-inline: 9px }
+  footer { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px 12px }
+  footer span { justify-content: space-between }
+  footer, footer b { font-size: 12px }
+}
+@media (max-height: 560px) and (min-width: 721px) {
+  header, .strip, .tools, footer { padding-block: 4px }
+  button, select { min-height: 30px; padding-block: 4px }
+}
+@media (max-width: 380px) {
+  .console .identity { font-size: 14px }
+  .tools .setting > span { display: none }
+  footer span { flex-wrap: wrap; gap: 4px }
+}

@@ -1,0 +1,112 @@
+# won
+
+An authorized remote adjustment console. A Linux capture host serves a view of a source display and relays manual keyboard and mouse input through a compatible physical HID v2 bridge. A local demo uses synthetic video and in-memory input. No hardware, external bridge package or tunnel is required for the demo.
+
+## Open the console as an operator
+
+You only need a modern desktop browser, the current HTTPS address from the capture host operator and a pairing code. If the browser runs on the capture host, you can use the local HTTP address. Loopback addresses always refer to the machine running the browser.
+
+1. Open the address and enter the code in the form. Keep the code out of URLs, command history and recordings.
+2. Check **Connected**, your role and the moving image. The first authenticated connection to complete its handshake gets control. Other connections can watch.
+3. Choose **Absolute** or **Relative**, then **Enable input** or **Lock pointer**. Input starts paused. Fullscreen is optional.
+4. **STOP** or **Esc** releases keys and buttons. Confirm **All inputs released**. If video freezes or release is uncertain, stop input and ask the capture host operator to shut down the service and check the bridge.
+5. **Connection → Disconnect** gives up control. A viewer can then select **Reconnect**. **Sign out** ends the browser session.
+
+See [browser controls](web/README.md) and [security and safety limits](SECURITY.md). The source display seat requires no additional software.
+
+## Run a local demo
+
+Use a private checkout with Git and 64-bit CPython 3.11–3.14. From the directory where you want the clone, run these commands.
+
+```sh
+git clone https://github.com/laadkke-arch/won.git
+cd won
+```
+
+### Linux and macOS
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m server start --fake-capture --fake-hid
+```
+
+### Windows PowerShell
+
+Choose an installed Python version in the supported range. This example selects 3.13.
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m server start --fake-capture --fake-hid
+```
+
+Keep the foreground terminal open. Visit the displayed URL, normally `http://127.0.0.1:8788`, in a browser on the same computer. Pair using the code in that terminal. Check the moving synthetic counter, enable input, and try the held-key and button indicators. Open another tab to see the read-only role. Ctrl+C stops the service. Use `--port 0` to find a free port or `--help` for options.
+
+The service generates a fresh code at startup. It prints the connection details only to an interactive terminal and writes them to `run/connection.txt` in the checkout. Keep this file private. A clean shutdown removes it. After a crash, verify the process has stopped before removing stale connection details.
+
+Windows and macOS instructions cover the local fake demo only. Linux is required for the device modes, tunnel launcher and management helpers.
+
+## Linux capture host
+
+Run from the checkout root. The setup helper creates a project-local environment and installs the dependencies. Use a current Linux kernel with pidfd support for the management scripts.
+
+```sh
+bash scripts/setup.sh
+bash scripts/start.sh --fake-capture --fake-hid
+```
+
+Use a second terminal in the same checkout for these actions.
+
+| Action | Command |
+| --- | --- |
+| Show non-secret status | `bash scripts/status.sh` |
+| Rotate the code and end all sessions | `bash scripts/rotate.sh` |
+| Stop the supervisor and its tunnel child | `bash scripts/stop.sh` |
+
+The server accepts only loopback binds. The default is `127.0.0.1:8788`. For a different port, append `--port 8877`. Status exits 1 when stopped. Ctrl+C, TERM and HUP initiate shutdown. The host releases input, closes the capture source, stops any managed tunnel and leaves an empty lock file.
+
+### Optional hardware
+
+UVC mode uses a free `/dev/video0` through OpenCV and V4L2. Check permissions and device ownership before opening it.
+
+| Mode | Command |
+| --- | --- |
+| View-only capture with no controller | `bash scripts/start.sh --uvc --no-hid` |
+| Capture with simulated input | `bash scripts/start.sh --uvc --fake-hid` |
+| Physical input after configuring both ports and the adapter | `bash scripts/start.sh --uvc --real-hid` |
+
+**Physical input requires an external, trusted HID v2 Python package.** The repository does not include this package or any device firmware. Set the source directory containing the package and, if needed, override the package and serial device names. The following placeholders illustrate the expected layout.
+
+```sh
+export HID_V2_SRC="$HOME/hid-bridge/src"
+export HID_V2_PACKAGE=hid_bridge
+export HID_V2_KEYBOARD=/dev/ttyHID-KBD
+export HID_V2_MOUSE=/dev/ttyHID-MOUSE
+.venv/bin/python -B -m unittest -v server.tests.test_devices.Devices.test_v2_serial_framing
+```
+
+Only the source directory is mandatory when the illustrated defaults match your installation. The test uses memory-only ports. Check the [bridge interface](docs/PROTOCOL.md#physical-bridge-interface) and rerun the test after adapter changes. Physical startup opens both ports and sends neutral reports. Use it only with authorized exclusive access to the devices, a local operator and a way to disconnect the bridge. The source display seat receives only physical HID input.
+
+### Optional temporary HTTPS access
+
+A Quick Tunnel makes the pairing page public. Use it only for a short supervised session. Read [Cloudflare's Quick Tunnel limitations](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) before continuing.
+
+1. Stop the local demo. On Linux x86-64 run `bash scripts/install_cloudflared.sh`. It checks the SHA-256 digest of a [pinned release](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.2) and installs it under the ignored `bin/` directory.
+2. Run `bash scripts/run_remote.sh --fake-capture --fake-hid`. The supervisor starts the loopback service, waits for tunnel registration and prints the temporary HTTPS URL and pairing code in the interactive terminal.
+3. Give the authorized operator the address and send the code separately over a private channel. Verify motion, STOP, disconnect and sign-out in fake mode. Stop the supervisor with Ctrl+C or `bash scripts/stop.sh`.
+4. For separately authorized physical operation, configure and check the bridge first. Use `bash scripts/run_remote.sh --uvc --real-hid`. Stop immediately after use.
+
+The supervisor trusts only local addresses and the exact host it receives at registration. A separately managed proxy needs explicit trust configuration.
+
+## Test and troubleshoot
+
+Run `.venv/bin/python -B -m unittest discover -v -s server/tests` on Linux or macOS. On Windows use `.\.venv\Scripts\python.exe -B -m unittest discover -v -s server/tests`. The optional transport test skips when no package is configured. Linux-only launcher tests skip elsewhere. See [verification](VERIFICATION.md) for the optional Chromium tests and [protocol details](docs/PROTOCOL.md) for endpoint and safety behavior.
+
+- **Cannot start** — check the selected interpreter, port availability and whether a console is already running in this checkout.
+- **Pairing fails** — use the latest code and address, enable first-party cookies and wait a minute after repeated attempts.
+- **No image** — check capture permissions and device availability. A busy source can return 503. Try a lower quality preset if video lags.
+- **Read-only** — check the active mode. Disconnect the current controller and reconnect the viewer. A transport fault disables input until restart.
+- **No tunnel address** — check the binary, outbound connectivity and the 45-second registration timeout. Verify local fake mode first.

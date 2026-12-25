@@ -1,0 +1,16 @@
+# Host-only runtime, tools and environments
+/run/
+/bin/
+.venv/
+.runtime/
+venv/
+.env
+.env.*
+.cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+*.log
+.DS_Store
+Thumbs.db

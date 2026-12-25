@@ -1,0 +1,36 @@
+# Remote adjust in a browser
+
+Use a trusted computer with a current desktop browser, JavaScript, first-party cookies, WebSockets and MJPEG support. A physical keyboard and mouse are recommended. Relative mode needs Pointer Lock. Fullscreen needs browser permission. The layout also fits a narrow display. No workstation installation is needed.
+
+## Connect and control
+
+1. Open the HTTPS address provided by the capture host operator, or the loopback URL for a local demo. Use the address on its own. Enter the current pairing code in the form and select **Pair and connect**. Do not put the code in a link or save it in a password manager.
+2. Check **Connected**, **Controller** and the moving source display. A **Read-only** tab can watch. The first connected controller keeps its place even while input is paused.
+3. Choose a pointer mode and a quality preset. Select **Enable input** in absolute mode or **Lock pointer** in relative mode. The mint outline and **Input live** indicate that the display has keyboard focus. Keyboard users can tab to the paused display and press Enter.
+4. Use **STOP** or press **Esc** to release all held keys and buttons. The pointer unlocks and this tab pauses. **All inputs released** appears after the host confirms. If confirmation fails, input stays paused and the connection resets. Verify the source display and link before resuming.
+5. Open **Connection** to **Disconnect** and give up the controller slot, or **Sign out** to end the browser session. Disconnect keeps the browser paired. Signing out clears the view in other tabs on this origin in browsers supporting BroadcastChannel. At the end of a session, sign out and ask the capture host operator to stop the service.
+
+## Controls
+
+- Absolute mode moves to a position in the displayed frame. Click, drag or use the wheel over the image. Clicks in the black margins are ignored. A drag to a margin stops at the nearest edge.
+- Relative mode sends movement while the pointer is locked. Use Esc to regain the local pointer. A browser may require a new click after unlocking. Left, middle and right buttons and vertical scrolling work in either mode.
+- Only the focused live display forwards keyboard positions, including distinct left and right modifiers. Held keys send one down and one up transition. Text composition and clipboard contents are not sent. The source keyboard layout determines the resulting characters. Hold at most six keys at once, including modifiers.
+- Tab exits capture for keyboard navigation. Esc remains available for release, dialog dismissal and browser exit from fullscreen or pointer lock. Browser and operating-system shortcuts can stay local. Fullscreen keeps STOP visible. Changing quality or leaving the display pauses live input.
+- Leaving the window, hiding the tab, losing the connection, or receiving a release from the host pauses input. Reconnecting never replays old inputs. Select **Enable input** or **Lock pointer** again to resume.
+
+| Quality | Requested width | Frame rate | JPEG quality |
+| --- | ---: | ---: | ---: |
+| Low | 854 px | 12 fps | 60% |
+| Medium (default) | 1280 px | 20 fps | 75% |
+| High | 1920 px | 25 fps | 85% |
+
+The host can limit the delivered resolution or rate. Capture and stream rates and frame age come from the host. RTT measures a WebSocket ping round trip. Held counts reflect this tab. Check visible motion as well as these readings, since the browser can show a delayed image.
+
+## Troubleshooting
+
+- **Pairing failed** — verify the current host address and code. After a rate limit, wait before retrying. If pairing loops, check first-party cookies and JavaScript.
+- **Read-only** — disconnect or close the controlling tab, then select **Reconnect**. STOP releases this tab's inputs without transferring control.
+- **No video or stale capture** — pause, try Low, and check the capture host and network. Input requires a decoded image and is paused if the host reports an invalid frame age or one above two seconds. If the image freezes despite normal readings, stop input and reconnect.
+- **Reconnecting** — the browser retries with delays from half a second up to 15 seconds. Check connectivity and whether the host was restarted. Use **Pair again** if the session ended.
+- **Pointer lock declined** — check browser permissions or switch to Absolute. If the browser keeps a shortcut, release and check the local and source windows before continuing.
+- **Sign-out unconfirmed** — disconnect, clear this site's cookies and site data, close the tabs and contact the capture host operator before leaving the workstation.
