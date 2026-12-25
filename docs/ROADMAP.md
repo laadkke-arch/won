@@ -26,12 +26,20 @@ The controller can start, pause, resume, stop and emergency-release a capture-ho
 - Keep observation and any signals to the engine inside the capture host application. Reuse the sole capture owner. Keep analysis code and configuration outside the console.
 - If needed, define a small read-only health interface for readiness, freshness and bounded fault codes. Test it with synthetic status values. Expose at most an authenticated summary. Give it no command or HID authority.
 
-### M5 — Operations and security hardening (in progress)
-- Implemented aggregate HTTP admission with a reserved logout slot, two encoding workers bounded through cancellation, fixed audit events and cleanup checks for shutdown without a tunnel.
-- Implemented bounded CLI logging, a parent lifeline for the demo, explicit HTTPS proxy trust and a separate proxy pairing bucket. The desktop app uses isolated in-memory views and validates its small set of bridge messages.
-- Verify access policy, per-identity fairness, readiness, safe restart and cleanup on the capture host. Require bounded, private retention for any collected events. Keep deployment values and service credentials private.
-- Regression-test existing pairing limits, expiry, rotation, origin checks and viewer isolation. Review proxy trust and recovery procedures.
-- Run fake-mode CI and browser checks across supported environments. Document dependency compatibility, release changes and license decisions.
+### M5 — Operations and security hardening
+
+**Completed in the repository**
+
+- Aggregate HTTP admission reserves a logout slot. Two encoding workers remain bounded through cancellation. Fixed audit events, backpressure tests and the no-tunnel shutdown regression cover failure handling.
+- Bounded non-blocking CLI logging (`server/logs.py`), a parent lifeline for the local demo (`--lifeline-stdin`), explicit HTTPS reverse-proxy trust (`--public-host`) with a separate proxy pairing rate-limit bucket, and isolated in-memory desktop views with strict IPC validation.
+- Fake tests cover pairing limits, expiry, rotation, origin checks and viewer isolation. The [CI workflow template](ci/tests.yml) defines Ubuntu and Windows runs; publish it as `.github/workflows/tests.yml` with a workflow-scoped credential or the GitHub web UI. [Verification](../VERIFICATION.md) records local results and separate Chromium and desktop commands.
+- The [deployment runbook](DEPLOYMENT.md), [systemd user unit](../examples/won.service) and [changelog](../CHANGELOG.md) cover setup, private access, audit retention and redaction, rollback and release history.
+
+**Remaining**
+
+- Review the first hosted CI results. Repeat browser checks with a clean Linux runtime and verify the fake suite on macOS. The license decision remains with the repository owner.
+- Integrate the real session engine and shared device owners in the private capture host application. Verify the installed unit, access policy, proxy trust, per-identity limits, retention, restart, rollback and cleanup with fakes.
+- Complete separately authorized, supervised [physical acceptance](HOST_INTEGRATION.md#handoff-checklist), including independent neutral-input and watchdog checks. M4 and remaining M6 polish stay optional.
 
 ### M6 — Operator controls (partial)
 - Special keys and text share M3's explicit grant and per-controller video checks. Video loss ends a sequence with no replay. This supersedes the earlier design's allowance for special keys while paused.
@@ -50,11 +58,16 @@ desktop/                Electron operator app, profiles, demo launcher and tests
 scripts/                setup/run/status/rotate/stop, tunnel launcher
 tests_browser/          browser E2E scripts and fixtures
 examples/local_host.py  offline host composition with one memory-only writer
+examples/won.service    manually started fake-mode systemd user unit
+docs/ci/tests.yml       fake-device CI workflow template (publish to .github/workflows/ to enable hosted runs)
 docs/
   PROTOCOL.md           API, WebSocket and bridge interfaces
+  CAPTURE_HOST_HANDOFF.md  responsibilities and integration boundaries
   HOST_INTEGRATION.md   local adapter contracts and handoff checklist
+  DEPLOYMENT.md         installation, operation, recovery and removal
   ROADMAP.md            this plan
   NEXT_SESSION.md       next development steps
+CHANGELOG.md            milestone history and known limits
 SECURITY.md             trust boundaries and safety limits
 VERIFICATION.md         test setup and tested scope
 ```
