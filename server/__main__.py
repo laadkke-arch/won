@@ -62,7 +62,7 @@ def arguments(argv):
         if (not args.public_host.isascii() or len(name) > 253 or len(labels) < 2
                 or not all(re.fullmatch("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", label)
                            for label in labels)
-                or not re.search("[a-z]", labels[-1]) or re.fullmatch("0x[0-9a-f]+", labels[-1])):
+                or not re.search("[a-z]", labels[-1]) or re.fullmatch("0x[0-9a-f]*", labels[-1])):
             parser.error("expected a DNS hostname")
         args.public_host = name
     if args.host == "localhost":

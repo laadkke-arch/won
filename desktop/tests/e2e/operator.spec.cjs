@@ -119,6 +119,27 @@ test("T-E4 suppressed reply closes the console after the STOP deadline", async t
   assert.ok(await shell.isVisible("#retry"));
 });
 
+test("A1 a page closing itself during STOP reports an unconfirmed release", async t => {
+  const {app, shell, demo} = await launch(t);
+  const page = await demo(), inspect = await inspectDemo();
+  await session(page);
+  await app.evaluate(({ipcMain, dialog}) => {
+    ipcMain.removeAllListeners("console:reply");
+    globalThis.mainErrors = 0;
+    process.on("uncaughtExceptionMonitor", () => globalThis.mainErrors++);
+    dialog.showErrorBox = () => { globalThis.mainErrors++; };
+  });
+  await shell.click("#stop");
+  await shell.waitForSelector('#stop:text-is("Stopping…")');
+  await page.evaluate(() => { setTimeout(() => window.close(), 0); });
+  await until(() => page.isClosed(), 900);
+  await shell.waitForSelector('#report:has-text("Host release NOT confirmed")');
+  assert.equal(await app.evaluate(() => globalThis.mainErrors), 0);
+  await until(async () => !(await inspect()).controller.active);
+  assert.deepEqual((await inspect()).held, {keys: 0, mouse_buttons: 0});
+  assert.ok(await shell.isVisible("#retry"));
+});
+
 test("T-E5 a second window is read-only and cannot send STOP", async t => {
   const first = await launch(t);
   await first.demo();
@@ -152,7 +173,7 @@ test("T-E6 frozen heartbeat expires and leaves fullscreen", async t => {
 });
 
 test("T-E7/13 navigation, popups, permissions, requests and development tools", async t => {
-  const {app, demo} = await launch(t);
+  const {app, shell, demo} = await launch(t);
   const page = await demo();
   const blocked = await page.evaluate(async () => {
     const denied = fn => fn().then(() => false, () => true);
@@ -169,6 +190,16 @@ test("T-E7/13 navigation, popups, permissions, requests and development tools", 
     w.getURL().startsWith("http")).openDevTools({mode: "detach"}));
   await until(() => app.evaluate(({webContents}) => webContents.getAllWebContents().some(w =>
     w.getURL().startsWith("http") && w.isDevToolsOpened())), 5000);
+  await shell.click("#compact");
+  await until(async () => page.isClosed() || app.evaluate(({webContents}) =>
+    webContents.getAllWebContents().some(w => w.getURL().startsWith("http") && w.debugger.isAttached())));
+  if (page.isClosed()) {
+    await shell.waitForSelector('#report:has-text("Host release NOT confirmed")');
+  } else {
+    await shell.waitForSelector('#compact:text-is("Restore")');
+    await shell.click("#compact");
+    await shell.waitForSelector('#compact:text-is("Compact")');
+  }
 });
 
 test("T-E9 window focus loss pauses input and ends a running session", async t => {
@@ -210,6 +241,96 @@ test("T-E9 window focus loss pauses input and ends a running session", async t =
   await page.waitForSelector('#session-state[data-state="stopped"]');
 });
 
+test("B1 compact blocks touch and wheel before and after reload, preserves STOP and restores input", async t => {
+  const {app, shell, demo} = await launch(t);
+  const page = await demo(), inspect = await inspectDemo();
+  const cdp = await page.context().newCDPSession(page);
+  const position = selector => page.locator(selector).evaluate(el => {
+    el.scrollIntoView({block: "center"});
+    const r = el.getBoundingClientRect();
+    const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+    if (!el.contains(document.elementFromPoint(x, y))) throw Error("Tap target obscured");
+    return {x, y};
+  });
+  // Chromium need not acknowledge ignored input. Bound each dispatch separately.
+  const dispatch = (method, params) => Promise.race([cdp.send(method, params), wait(150)]);
+  async function tap(selector) {
+    const point = await position(selector);
+    await dispatch("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: [point]});
+    await dispatch("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
+  }
+  const wheel = async () => dispatch("Input.dispatchMouseEvent", {type: "mouseWheel",
+    ...await position("#surface"), deltaX: 0, deltaY: 120});
+  await app.evaluate(({webContents}) => {
+    const d = webContents.getAllWebContents().find(w => w.getURL().startsWith("http")).debugger;
+    const send = d.sendCommand.bind(d);
+    globalThis.watchCalls = [];
+    d.sendCommand = async (name, params) => {
+      const result = await send(name, params);
+      if (name === "Input.setIgnoreInputEvents") globalThis.watchCalls.push(params.ignore);
+      return result;
+    };
+  });
+  await shell.click("#compact");
+  await shell.waitForSelector('#compact:text-is("Restore")');
+  for (const load of [1, 2]) {
+    if (load === 2) await page.reload({waitUntil: "domcontentloaded"});
+    await until(async () => (await app.evaluate(() => globalThis.watchCalls.length)) >= load);
+    await page.waitForSelector("#arm:enabled");
+    await page.waitForSelector("#session-start:enabled");
+    await page.evaluate(() => {
+      window.sent = [];
+      window.inputEvents = [];
+      for (const type of ["touchstart", "wheel"]) {
+        document.addEventListener(type, () => window.inputEvents.push(type), true);
+      }
+      const send = WebSocket.prototype.send;
+      WebSocket.prototype.send = function (raw) {
+        window.sent.push(JSON.parse(raw).type);
+        return send.call(this, raw);
+      };
+    });
+    await tap("#arm");
+    await tap("#surface");
+    await wheel();
+    await tap("#session-start");
+    await page.waitForFunction(() => window.sent.includes("heartbeat"));
+    assert.deepEqual(await page.evaluate(() => window.inputEvents), []);
+    assert.deepEqual(await page.evaluate(() => window.sent.filter(v => !["heartbeat", "ping"].includes(v))), []);
+    assert.equal(await page.innerText("#input-state"), "Input paused");
+    const state = await inspect();
+    assert.ok(state.controller.active && state.manual.ready && !state.manual.armed);
+    assert.equal(state.session.state, "idle");
+    assert.deepEqual(state.held, {keys: 0, mouse_buttons: 0});
+  }
+  await shell.click("#stop");
+  await shell.waitForSelector('#report:has-text("Host release sent"):has-text("Engine stopped")');
+  await shell.click("#compact");
+  await shell.waitForSelector('#compact:text-is("Compact")');
+  await until(() => app.evaluate(() => globalThis.watchCalls.at(-1) === false));
+  await page.waitForSelector("#arm:enabled");
+  await tap("#arm");
+  await page.waitForSelector("#surface.active");
+  assert.ok((await inspect()).manual.armed);
+  assert.ok(await page.evaluate(() => window.sent.includes("enable_input") && window.inputEvents.includes("touchstart")));
+  await wheel();
+  await page.waitForFunction(() => window.sent.includes("wheel") && window.inputEvents.includes("wheel"));
+});
+
+test("B1 compact fails closed if debugger attachment fails", async t => {
+  const {app, shell, demo} = await launch(t);
+  const page = await demo(), inspect = await inspectDemo();
+  await app.evaluate(({webContents}) => {
+    const wc = webContents.getAllWebContents().find(w => w.getURL().startsWith("http"));
+    wc.debugger.attach = () => { throw Error("Debugger unavailable"); };
+  });
+  await shell.click("#compact");
+  await shell.waitForSelector('#report:has-text("Host release NOT confirmed")');
+  await until(() => page.isClosed());
+  await until(async () => !(await inspect()).controller.active);
+  assert.ok(await shell.isVisible("#retry"));
+});
+
 test("Compact watch mode blocks input, and a renderer crash reloads paused", async t => {
   const {app, shell, demo} = await launch(t);
   const page = await demo();
@@ -218,6 +339,9 @@ test("Compact watch mode blocks input, and a renderer crash reloads paused", asy
   await until(() => app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isAlwaysOnTop()), 2000);
   await page.click("#arm");
   assert.ok(!(await page.isVisible("#surface.active")));
+  // Even if a controller reports live input while guarded, main must send STOP.
+  await page.evaluate(() => window.operatorShell.publish({...ConsoleBridge.status(ConsoleCore.state(), 1), input: "live"}));
+  await shell.waitForSelector('#report:has-text("Host release sent"):has-text("Engine stopped")');
   await shell.click("#compact");
   await shell.waitForSelector('#compact:text-is("Compact")');
   await page.click("#arm");

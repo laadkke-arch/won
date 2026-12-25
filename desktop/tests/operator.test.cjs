@@ -115,16 +115,24 @@ test("T-D5 exact demo environment, log tokens and connection file", () => {
     for (const bad of [raw.replace(code, "invalid"), raw.replace("9123", "65536"),
       raw.replace("127.0.0.1", "localhost"), raw + "extra"]) assert.throws(() => parse(bad));
   }
-  assert.equal(event('{"level":"INFO","event":"ready"}'), "ready");
-  assert.equal(event('{"level":"INFO","event":"unrecognized"}'), null);
+  for (const name of ["ready", "host_release_pending", "host_release_sent", "host_release_retry_sent",
+    "host_release_failed", "controller_lost", "manual_video_lost", "cleanup_failed", "viewer_session_rejected",
+    "session_start_accepted", "session_emergency_release_rejected", "session_paused", "session_fault_engine_exit"]) {
+    assert.equal(event(JSON.stringify({level: "INFO", event: name})), name);
+  }
+  for (const name of ["unrecognized", "released_request", "session_private_accepted", "session_fault_private"]) {
+    assert.equal(event(JSON.stringify({level: "INFO", event: name})), null);
+  }
+  assert.equal(event('{"level":"ERROR","event":"cleanup_failed","detail":"private"}'), null);
 });
 
 test("T-D6 diagnostics merge rejects non-allowlisted strings and fields", () => {
   const value = "private-marker";
   const clean = merge({session: {state: value}, client: {shell: value}, host: {address: value}, events: [{event: value}]},
-    {profile: {...profile, view: value}, logs: [value, "ready"], stops: ["sent", value], version: value});
+    {profile: {...profile, view: value}, logs: [value, "ready", "host_release_sent", "session_stopped"],
+      stops: ["sent", value], version: value});
   assert.doesNotMatch(JSON.stringify(clean), /private-marker|example\.net|Bench/);
-  assert.deepEqual(clean.app.demo, ["ready"]);
+  assert.deepEqual(clean.app.demo, ["ready", "host_release_sent", "session_stopped"]);
   assert.deepEqual(clean.app.stops, ["sent"]);
 });
 

@@ -1,5 +1,9 @@
 # Architecture specification v3 — operator conveniences and desktop operator app on the M3 capture host
 
+> **Post-merge alignment.** Merge `157a412` incorporated the capture host at `0d1121b`.
+> Manual input, special keys and typing require explicit host enablement, fresh capture and fresh video on the controller's stream.
+> These rules supersede the paused-input examples below. Video loss cancels typing and requires a new grant after recovery.
+
 Status: design only. This document changes no behavior. It is aligned to `main` at commit `a721010`, which contains M1 (manual console), M2 (session control) and M3 (manual takeover, host release reporting). It replaces revisions 1 and 2 of this specification, which were written on a branch that was never merged.
 
 Companion documents: [OPENSOURCE_RESEARCH.md](OPENSOURCE_RESEARCH.md) (why these patterns), [DESIGN_REVIEW.md](DESIGN_REVIEW.md) (historical review of revision 1), and the contracts already on `main`: [PROTOCOL.md](PROTOCOL.md), [HOST_INTEGRATION.md](HOST_INTEGRATION.md), [CAPTURE_HOST_HANDOFF.md](CAPTURE_HOST_HANDOFF.md).

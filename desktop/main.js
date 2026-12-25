@@ -115,7 +115,8 @@ function dispose(retry = false) {
   resetPage(c);
   lastProfile = retry && !c.once ? c.profile : null;
   win.contentView.removeChildView(c.view);
-  if (!c.view.webContents.isDestroyed()) c.view.webContents.close({waitForBeforeUnload: false});
+  const contents = c.view.webContents;
+  if (contents && !contents.isDestroyed()) contents.close({waitForBeforeUnload: false});
   c.ses.clearStorageData().catch(() => {});
   c.ses.closeAllConnections().catch(() => {});
   if (compact) setCompact(false);
@@ -154,6 +155,33 @@ async function press() {
   outcome(checked);
 }
 
+// The native key and mouse hooks do not cover touch or wheel input. Keep
+// the console out of hit testing until Chromium confirms the watch guard.
+async function watch(c, value) {
+  const token = c.watchToken = Symbol();
+  const active = () => current === c && c.watchToken === token && compact === value;
+  const timeout = setTimeout(() => { if (active()) fallback(); }, 1000);
+  try {
+    const d = c.view.webContents?.debugger;
+    if (!d) return fallback();
+    if (value) {
+      c.view.setVisible(false);
+      if (!d.isAttached()) {
+        d.attach("1.3");
+        c.ownsDebugger = true;
+      }
+    }
+    if (d.isAttached()) await d.sendCommand("Input.setIgnoreInputEvents", {ignore: value});
+    if (!active()) return;
+    if (value && !d.isAttached()) return fallback();
+    if (!value && c.ownsDebugger && d.isAttached()) d.detach();
+    c.view.setVisible(true);
+  } catch {
+    if (active()) fallback();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 function setCompact(value) {
   if (compact === value) return;
   win.setAlwaysOnTop(value);
@@ -166,6 +194,7 @@ function setCompact(value) {
     win.setSize(780, 620);
   } else win.setBounds(previousBounds);
   compact = value;
+  if (current) watch(current, value);
   // Some Windows resizes complete after the z-order change. Reapply it once
   // the native resize settles if the requested state did not stick.
   if (value) setTimeout(() => {
@@ -244,12 +273,23 @@ function open(profile, once = false, local = false) {
   security.guard(contents, profile.url, app.isPackaged);
   if (local) demo.bind(contents);
   accelerators(contents);
+  contents.debugger.on("detach", () => {
+    c.ownsDebugger = false;
+    if (current === c && compact) fallback();
+  });
   contents.on("did-start-navigation", (event, _url, inPage, mainFrame) => {
     if (c === current && (event.isMainFrame ?? mainFrame) && !(event.isSameDocument ?? inPage)) {
       if (pendingStop) return fallback();
+      if (compact) {
+        c.watchToken = null;
+        c.view.setVisible(false);
+      }
       resetPage(c);
       result = null;
     }
+  });
+  contents.on("did-finish-load", () => {
+    if (current === c && compact) watch(c, true);
   });
   contents.on("did-fail-load", (_event, code, _description, _url, mainFrame) => {
     if (mainFrame && code !== -3) schedule(c);
@@ -274,6 +314,7 @@ function received(s) {
   const c = current;
   if (!c?.monitor.update(s)) return;
   if (pendingStop && (s.link !== "connected" || !s.controller || s.release_status === "failed")) return fallback();
+  if (compact && s.controller && s.input === "live" && !pendingStop) press();
   if (s.link === "connected") {
     clearTimeout(c.retry);
     c.retry = null;

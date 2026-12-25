@@ -30,7 +30,7 @@ class Options(unittest.TestCase):
     def test_dns_only(self):
         for value in ("Console.Example.NET", "host.example-net.ts.net", "bench.lan"):
             self.assertEqual(arguments(["--public-host", value]).public_host, value.lower())
-        for value in ("10.0.0.5", "127.1", "0x7f.1", "host.0xff", "[::1]", "localhost", "example",
+        for value in ("10.0.0.5", "127.1", "0x7f.1", "host.0xff", "1.2.3.0x", "[::1]", "localhost", "example",
                       "-a.net", "a-.net", "a..net", "a.net.", "a" * 64 + ".net",
                       "a." * 125 + "test", "a.net:443", "https://a.net", "a.net/path", ""):
             self.reject("--public-host=" + value)
