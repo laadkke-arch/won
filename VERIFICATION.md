@@ -2,7 +2,7 @@
 
 ## Fake-device CI
 
-The [workflow template](docs/ci/tests.yml) runs one test job in four configurations on pushes, pull requests and manual dispatch once published as `.github/workflows/tests.yml` using the GitHub web UI or a credential with workflow scope. The [matrix](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations) uses Node 24 throughout. Expected counts below come from the local runs in [tested scope](#tested-scope). Hosted results are pending.
+The [workflow](.github/workflows/tests.yml) runs one test job in four configurations on pushes, pull requests and manual dispatch. The [matrix](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations) uses Node 24 throughout. Expected counts below come from the local runs in [tested scope](#tested-scope). Hosted results are pending.
 
 | Runner | CPython | Expected server discovery with no external adapter |
 | --- | --- | --- |

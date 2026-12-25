@@ -1,6 +1,3 @@
-# Publish this file as .github/workflows/tests.yml to enable GitHub Actions.
-# The local OAuth push token lacks the workflow scope; use the GitHub web UI
-# (Add file -> Create new file) or a credential with workflow permission.
 name: Fake-device tests
 
 "on":

@@ -128,7 +128,7 @@ Registration alone cannot establish end-to-end availability or continued video d
 
 ## Roadmap
 
-M1–M3 cover manual control, session transitions and paused takeover. M5 adds operational safeguards, a [fake-device CI workflow template](docs/ci/tests.yml) (publish it as `.github/workflows/tests.yml` via the GitHub web UI or a workflow-scoped credential to enable hosted runs) and deployment guidance. See the [roadmap](docs/ROADMAP.md) and [next steps](docs/NEXT_SESSION.md) for capture host acceptance and optional work.
+M1–M3 cover manual control, session transitions and paused takeover. M5 adds operational safeguards, [fake-device CI](.github/workflows/tests.yml) and deployment guidance. See the [roadmap](docs/ROADMAP.md) and [next steps](docs/NEXT_SESSION.md) for capture host acceptance and optional work.
 
 ## Test and troubleshoot
 

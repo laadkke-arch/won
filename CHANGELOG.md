@@ -5,7 +5,7 @@ Milestones describe the remote console's capabilities. See [verification](VERIFI
 ## M5 — Operations and deployment (current, unreleased)
 
 - Bounded HTTP admission reserves capacity for logout. Encoding work stays bounded through cancellation. Fixed audit events report command outcomes, host releases and cleanup. Shutdown without a tunnel has a regression test.
-- Added a [fake-device workflow template](docs/ci/tests.yml) for Ubuntu and Windows (publish it as `.github/workflows/tests.yml` with a workflow-scoped credential or the GitHub web UI), a [deployment runbook](docs/DEPLOYMENT.md) and an optional [systemd user unit](examples/won.service). The unit starts manually with synthetic capture, fake manual input and a fake engine.
+- Added a [fake-device workflow](.github/workflows/tests.yml) for Ubuntu and Windows, a [deployment runbook](docs/DEPLOYMENT.md) and an optional [systemd user unit](examples/won.service). The unit starts manually with synthetic capture, fake manual input and a fake engine.
 - Documented private access, pairing rotation, restricted log retention, stale runtime cleanup and rollback. Chromium remains a [separate check](VERIFICATION.md#optional-browser-tests).
 
 **Recorded local results** for 84 server tests are 80 passed and four skipped on Windows, 83 passed and one skipped on Linux. Both passed the offline example and all 14 Node tests. Linux passed 11 backend and 11 fixture Chromium checks with an external runtime. The first hosted workflow run and an installed unit check are pending.
