@@ -42,7 +42,9 @@ function pairing(form) {
 const presets = {
   low:    {width: 854, fps: 12, quality: 60},
   medium: {width: 1280, fps: 20, quality: 75},
-  high:   {width: 1920, fps: 25, quality: 85}
+  high:   {width: 1920, fps: 25, quality: 85},
+  saver:  {width: 640, fps: 8, quality: 50},
+  sharp:  {width: 1920, fps: 12, quality: 90}
 };
 
 const sessionLabels = {
@@ -134,13 +136,22 @@ function workstation() {
   let lastResponse = 0, lastPing = 0, started = 0;
   let session = null, commandId = 0, waiting = null, ackTimer, confirmTimer;
   let releaseStatus;
+  let link = "connecting", reconnects = 0, loaded = false, summary = null;
+  let modes = null, features = [], limits = null, sequenceId = 0, sequencing = null;
+  let stats = {}, pendingCommand = null;
+  const subscribers = new Set();
+  function notify() {
+    for (const fn of subscribers) {
+      try { fn(); } catch { /* Optional controls cannot block supervision. */ }
+    }
+  }
   const sessionStop = byId("session-stop");
   const sessionNote = byId("session-note");
   const locked = () => document.pointerLockElement === surface;
   const access = () => inputPolicy(session, connected && controller, Boolean(waiting || releaseTimer), releaseStatus);
   const manualBlocked = () => !access().manual;
   const ready = () => videoReady && !stale && !manualBlocked();
-  const canSend = () => ready() && active && document.activeElement === surface &&
+  const canSend = () => ready() && !sequencing && active && document.activeElement === surface &&
     !document.hidden && (!relative || locked());
 
   function notice(text) {
@@ -151,6 +162,7 @@ function workstation() {
     byId("error").textContent = text;
   }
   function connection(text) {
+    link = text.toLowerCase().replace(" ", "_");
     byId("link").textContent = text;
     byId("link").classList.toggle("on", connected);
     byId("role").textContent = connected ? (controller ? "Controller" : "Read-only") : "Offline";
@@ -162,6 +174,7 @@ function workstation() {
   function counts() {
     byId("keys").textContent = keys.size;
     byId("buttons").textContent = buttons.size;
+    notify();
   }
   function controls() {
     surface.classList.toggle("active", active);
@@ -220,7 +233,12 @@ function workstation() {
     else controls();
   }
 
-  function command(name) {
+  function settleCommand(result) {
+    pendingCommand?.(result);
+    pendingCommand = null;
+  }
+
+  function command(name, resolve) {
     if (!controller || !connected || !session) return;
     if (name === "stop" && !confirmTimer) {
       sessionStop.textContent = "Confirm stop";
@@ -230,12 +248,18 @@ function workstation() {
     }
     cancelStop();
     const id = ++commandId;
-    if (!send({type: "session", command: name, id})) return;
+    if (!send({type: "session", command: name, id})) {
+      resolve?.({ok: false, reason: "offline"});
+      return;
+    }
+    settleCommand({ok: false, reason: "superseded"});
+    pendingCommand = resolve;
     clearTimeout(ackTimer);
     waiting = id;
     clearInput();
     sessionNote.textContent = sessionLabels[name] + " requested…";
     ackTimer = setTimeout(() => {
+      settleCommand({ok: false, reason: "timeout"});
       lost();
       error("Session command unconfirmed. Check the capture host.");
     }, 2500);
@@ -243,6 +267,8 @@ function workstation() {
 
   function acknowledge(data) {
     if (data.id !== waiting) return;
+    settleCommand({ok: data.ok, reason: data.reason, joined: data.joined ?? false,
+      release_status: data.release_status, session: {...data.session}});
     clearTimeout(ackTimer);
     waiting = null;
     showSession(data.session);
@@ -281,6 +307,7 @@ function workstation() {
 
   function release(force = false) {
     if (force) cancelStop();
+    if (sequencing && (force || active)) sequencing.cancelled = true;
     const needed = active || locking || force;
     clearInput();
     if (!needed) return;
@@ -353,7 +380,7 @@ function workstation() {
 
   function startVideo() {
     if (!connected) return;
-    release();
+    release(Boolean(sequencing));
     clearVideo("Waiting for video…");
     // An old request's late load/error must never enable a replacement.
     const next = image.cloneNode(false);
@@ -361,7 +388,7 @@ function workstation() {
     image = next;
     const fail = () => {
       if (image !== next || !connected) return;
-      release(controller && manualBlocked());
+      release(controller && (manualBlocked() || Boolean(sequencing)));
       clearVideo("Video unavailable. Retrying…");
       if (++videoFailures >= 3) {
         videoFailures = 0;
@@ -392,12 +419,19 @@ function workstation() {
     metric("capture", data.capture_fps ?? data.capture?.fps, "fps");
     metric("stream", data.stream_fps ?? data.stream?.fps, "fps");
     const age = "frame_age_ms" in data ? data.frame_age_ms : data.capture?.frame_age_ms;
+    stats = {
+      capture_fps: data.capture_fps ?? data.capture?.fps ?? null,
+      stream_fps: data.stream_fps ?? data.stream?.fps ?? null,
+      held_keys: data.held_keys ?? data.held?.keys ?? null,
+      held_buttons: data.held_buttons ?? data.held?.mouse_buttons ?? null,
+      frame_age_ms: age ?? null, rtt_ms: stats.rtt_ms ?? null
+    };
     metric("age", age, "ms");
     const old = age !== undefined && (!Number.isFinite(age) || age < 0 || age >= 2000);
     if (old !== stale) {
       stale = old;
       if (old) {
-        release();
+        release(Boolean(sequencing));
         error("Capture timing unavailable or at least two seconds old. Input paused.");
       } else {
         error("");
@@ -424,7 +458,9 @@ function workstation() {
       connected = true;
       started = performance.now();
       releaseStatus = data.release_status;
-      const modes = data.modes;
+      modes = data.modes ?? null;
+      features = Array.isArray(data.features) ? data.features.slice() : [];
+      limits = features.includes("key_sequence") ? data.sequence ?? null : null;
       byId("host-modes").textContent = modes
         ? "Capture " + modes.capture + " · Manual " + modes.manual + " · Engine " + modes.engine : "";
       if (!stale) error("");
@@ -434,6 +470,8 @@ function workstation() {
       return;
     }
     if (data.type === "error") {
+      finishSequence({ok: false, reason: data.code === "session_active" ? data.code : "rejected"});
+      settleCommand({ok: false, reason: "unavailable"});
       if (data.code === "release_failed" || data.code === "unavailable") {
         releaseStatus = data.code === "release_failed" ? "failed" : "unknown";
         clearInput();
@@ -456,6 +494,12 @@ function workstation() {
       else controls();
     }
     switch (data.type) {
+      case "sequence_ack":
+      case "sequence_done":
+        if (sequencing && sequencing.id === data.id && (data.type === "sequence_done" || !data.ok)) {
+          finishSequence({ok: data.ok, reason: data.reason, steps_done: data.steps_done});
+        }
+        break;
       case "state":
         if (typeof data.controller === "boolean" && data.controller !== controller) {
           ownership(data.controller);
@@ -468,7 +512,8 @@ function workstation() {
         break;
       case "pong":
         if (Number.isFinite(data.t)) {
-          byId("rtt").textContent = Math.max(0, Date.now() - data.t) + " ms";
+          stats.rtt_ms = Math.max(0, Date.now() - data.t);
+          byId("rtt").textContent = stats.rtt_ms + " ms";
         }
         break;
       case "released":
@@ -483,6 +528,12 @@ function workstation() {
 
   function drop() {
     generation++;
+    settleCommand({ok: false, reason: "offline"});
+    finishSequence({ok: false, reason: "offline"});
+    features = [];
+    limits = modes = summary = null;
+    stats = {};
+    sequenceId = 0;
     clearInterval(watchdog);
     clearTimeout(reconnectTimer);
     clearTimeout(releaseTimer);
@@ -505,6 +556,7 @@ function workstation() {
 
   function lost() {
     if (stopped) return;
+    reconnects++;
     if (connected && performance.now() - started > 5000) failures = 0;
     drop();
     const delay = retryDelay(failures++);
@@ -551,6 +603,21 @@ function workstation() {
       const state = await response.json();
       if (generation !== current) return;
       if (!state.ok) throw Error();
+      summary = {
+        capture: pick(state.capture, "width height fps frame_age_ms available"),
+        stream: pick(state.stream, "width height fps quality"),
+        connections: pick(state.connections, "viewers controllers"),
+        errors: state.errors, deadman_ms: state.deadman_ms
+      };
+      if (!loaded && Array.isArray(state.features)) {
+        loaded = true;
+        for (const file of ["keys", "hud", "diag", "bridge"]) {
+          const script = document.createElement("script");
+          script.async = false;
+          script.src = "/assets/" + file + ".js";
+          document.head.append(script);
+        }
+      }
       updateStats(state);
       if (state.session) showSession(state.session);
       socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
@@ -564,6 +631,7 @@ function workstation() {
         lastResponse = performance.now();
         try {
           receive(JSON.parse(event.data));
+          notify();
         } catch {
           lost();
         }
@@ -750,6 +818,98 @@ function workstation() {
     byId("logout-error").textContent =
       "Disconnected. Sign-out could not be confirmed. Clear site data before leaving this browser.";
     logout.disabled = false;
+  });
+  const pick = (source, fields) => source
+    ? Object.fromEntries(fields.split(" ").map(key => [key, source[key]])) : null;
+  const permitted = () => ({
+    emergency_release: !byId("session-emergency").disabled,
+    pause: !byId("session-pause").disabled, takeover: !byId("session-takeover").disabled
+  });
+
+  function finishSequence(result) {
+    if (!sequencing) return;
+    clearTimeout(sequencing.timer);
+    if (sequencing.cancelled && result.ok) result = {...result, ok: false, reason: "released"};
+    sequencing.resolve(result);
+    sequencing = null;
+  }
+
+  // Mirror the host's physical key table, including distinct keypad positions.
+  const validCode = /^(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2])|(Control|Shift|Alt|Meta)(Left|Right)|Arrow(Up|Down|Left|Right)|Numpad([0-9]|Divide|Multiply|Subtract|Add|Enter|Decimal|Equal)|Enter|Escape|Backspace|Tab|Space|Minus|Equal|Backslash|Semicolon|Comma|Period|Slash|CapsLock|PrintScreen|ScrollLock|Pause|Insert|Home|PageUp|Delete|End|PageDown|NumLock|Quote|Backquote|BracketLeft|BracketRight)$/;
+  function sequence(steps, options = {}) {
+    const reject = reason => Promise.resolve({ok: false, reason});
+    if (!features.includes("key_sequence")) return reject("unsupported");
+    if (!ready() || !session || releaseStatus !== "sent") return reject("unavailable");
+    if (document.hidden || !document.hasFocus()) return reject("unfocused");
+    if (keys.size || buttons.size) return reject("input_held");
+    if (sequencing) return reject("busy");
+    if (!limits || !options || typeof options !== "object" || Array.isArray(options) ||
+        Object.keys(options).some(k => !["hold_ms", "gap_ms"].includes(k)) ||
+        !Array.isArray(steps) || !steps.length || steps.length > limits.steps) return reject("invalid");
+    const {hold_ms = limits.hold_default_ms, gap_ms = limits.gap_default_ms} = options;
+    if (!(Number.isInteger(hold_ms) && hold_ms >= limits.hold_min_ms && hold_ms <= limits.hold_max_ms &&
+          Number.isInteger(gap_ms) && gap_ms >= limits.gap_min_ms && gap_ms <= limits.gap_max_ms)) {
+      return reject("invalid");
+    }
+    let duration = 0;
+    for (const step of steps) {
+      if (!Array.isArray(step) || !step.length || step.length > limits.keys ||
+          new Set(step).size !== step.length ||
+          !Array.from(step).every(k => typeof k === "string" && validCode.test(k))) return reject("invalid");
+      duration += hold_ms + gap_ms + 2 * limits.stagger_ms * (step.length - 1);
+    }
+    if (!(duration <= limits.duration_ms)) return reject("invalid");
+    const id = ++sequenceId;
+    if (!send({type: "key_sequence", id, steps, hold_ms, gap_ms})) return reject("offline");
+    return new Promise(resolve => {
+      const timer = setTimeout(() => {
+        finishSequence({ok: false, reason: "timeout"});
+        lost();
+      }, 2 * duration + 2000);
+      sequencing = {id, resolve, timer};
+      notify();
+    });
+  }
+
+  window.ConsoleCore = Object.freeze({
+    version: 1,
+    state: () => ({
+      link, controller, session: pick(session, "state pending last_error seq updated_ms"),
+      release_status: releaseStatus ?? "unknown", modes: pick(modes, "capture manual engine"),
+      features: features.slice(), sequence: limits && {...limits}, manual: ready(),
+      input: manualBlocked() ? "off" : active ? "live" : "paused",
+      video: stale ? "stale" : videoReady ? "ready" : "waiting",
+      frame: {width: image.naturalWidth, height: image.naturalHeight},
+      stats: {...stats}, summary: structuredClone(summary), reconnects,
+      local: {keys: keys.size, buttons: buttons.size, pointer: relative ? "rel" : "abs",
+        quality: byId("quality").value, sequencing: Boolean(sequencing)}, can: permitted()
+    }),
+    subscribe(fn) {
+      subscribers.add(fn);
+      return () => subscribers.delete(fn);
+    },
+    command(name) {
+      if (!connected) return Promise.resolve({ok: false, reason: "offline"});
+      if (!controller) return Promise.resolve({ok: false, reason: "not_controller"});
+      if (typeof name !== "string" || permitted()[name] !== true) {
+        return Promise.resolve({ok: false, reason: "unavailable"});
+      }
+      return new Promise(resolve => command(name, resolve));
+    },
+    release: () => release(true), pauseInput: () => release(), sequence,
+    setQuality(name) {
+      if (!Object.hasOwn(presets, name)) return false;
+      if (byId("quality").value !== name) {
+        byId("quality").value = name;
+        startVideo();
+      }
+      return true;
+    },
+    setPointer(mode) {
+      if (!["abs", "rel"].includes(mode)) return false;
+      if ((mode === "rel") !== relative) byId(mode).click();
+      return true;
+    }
   });
   connect();
 }

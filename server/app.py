@@ -96,7 +96,8 @@ class Console:
         self.app.on_shutdown.append(self.shutdown)
         router = self.app.router
         router.add_get("/", self.asset, allow_head=False)
-        router.add_get("/assets/{file:app[.]js|style[.]css}", self.asset, allow_head=False)
+        router.add_get("/assets/{file:app[.]js|style[.]css|keys[.]js|hud[.]js|diag[.]js|bridge[.]js}",
+                       self.asset, allow_head=False)
         router.add_post("/api/pair", self.pair)
         router.add_post("/api/logout", self.logout)
         router.add_get("/api/state", self.state, allow_head=False)
