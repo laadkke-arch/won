@@ -49,4 +49,5 @@ jobs:
       - run: python -B -m unittest discover -v -s server/tests
       - run: python -B -m examples.local_host
       - run: node --test "tests_browser/*.test.cjs"
+      - run: node --test "desktop/tests/*.test.cjs"
       - run: python -B -m server --help
