@@ -4,12 +4,13 @@ import logging
 import queue
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import Future
 from dataclasses import dataclass
 
 from .engine import FakeEngine
 from .protocol import LIMITS
-from .session import Session
+from .session import DECISIONS, Session
 
 log = logging.getLogger("adjust")
 
@@ -19,6 +20,10 @@ class Peer:
     revoked: str | None = None
     release_status: str = "unknown"
     last_ack: dict | None = None
+    # Local callers have no browser. A remote peer needs its own stream.
+    view_id: int | None = None
+    view_ready: Callable[[], bool] | None = None
+    viewer: bool = False
 
 
 class Relay:
@@ -26,6 +31,9 @@ class Relay:
         self.sink = sink
         self.deadman_ms = deadman_ms
         self.owner = None
+        self.armed = False
+        self._armed_view = None
+        self.manual_loss = None
         self.held = (0, 0)
         self.release_status = "unknown"
         self.failed = False
@@ -96,26 +104,63 @@ class Relay:
             peer.release_status = "pending"
             peer.revoked = revoke
             self.owner = None
+            self.manual_loss = None
+            log.info("controller_lost")
         try:
             self.session.interrupt_and_release("hid_fault" if revoke == "fault" else None)
         finally:
             if peer:
                 peer.release_status = self.release_status
-        log.info("released_%s", revoke or "request")
 
     def _release(self):
+        self.armed = False
+        self._armed_view = None
         if self.sink:
             failed = self.release_status == "failed"
             self.release_status = "pending"
+            log.info("host_release_pending")
             try:
                 self.sink.release()
             except Exception:
                 self.release_status = "failed"
+                log.error("host_release_failed")
                 raise
             self.release_status = "failed" if failed else "sent"
+            log.info("host_release_retry_sent" if failed else "host_release_sent")
         self.keys.clear()
         self.buttons.clear()
         self.held = (0, 0)
+
+    def _video_block(self, peer):
+        if not self.session.capture_ready():
+            return "capture_unavailable"
+        view = peer.view_ready
+        if peer.view_id is not None and (not view or not view() or
+                                         (self.armed and view is not self._armed_view)):
+            return "view_unavailable"
+        return None
+
+    def manual(self):
+        """Readiness to enable is separate from an existing grant."""
+        owner = self.owner
+        if self.failed or self._stopping.is_set() or self.release_status != "sent":
+            reason = "unavailable"
+        elif not owner or owner.revoked:
+            reason = "no_controller"
+        elif not self.session.manual_allowed:
+            reason = "session_active"
+        else:
+            reason = self._video_block(owner)
+        return dict(ready=reason is None, armed=self.armed and reason is None,
+                    blocked_reason=reason, last_loss=self.manual_loss)
+
+    def _check_video(self, peer):
+        reason = self._video_block(peer)
+        if reason and self.armed:
+            self.manual_loss = reason
+            self._release()
+            log.info("manual_video_lost")
+        return reason
 
     def _session_command(self, peer, command, command_id, now):
         previous = peer.last_ack
@@ -146,7 +191,10 @@ class Relay:
             if self.sink and self.owner is None and peer.revoked is None:
                 self.owner = peer
                 self._last = now
+                log.info("controller_acquired")
                 return "controller"
+            peer.viewer = True
+            log.info("viewer_acquired")
             return "viewer"
         if self.owner is not peer:
             return "read_only"
@@ -156,11 +204,23 @@ class Relay:
         elif kind == "release_all":
             self._clear()
         elif kind == "session":
-            return self._session_command(peer, *args, now)
+            ack = self._session_command(peer, *args, now)
+            log.info(DECISIONS[args[0]][ack["ok"]])
+            return ack
         elif kind in ("heartbeat", "ping"):
             return "ok"
         elif not self.session.manual_allowed:
             return "session_active"
+        elif reason := self._check_video(peer):
+            return reason
+        elif kind == "enable_input":
+            if not self.armed:
+                self.manual_loss = None
+                self._armed_view = peer.view_ready
+                self.armed = True
+                log.info("manual_enabled")
+        elif not self.armed:
+            return "input_disabled"
         elif kind in ("key", "button"):
             item, down, *point = args
             held = self.keys if kind == "key" else self.buttons
@@ -206,6 +266,9 @@ class Relay:
                 if self._stopping.is_set():
                     break
                 self.session.tick(now)
+                # Controller traffic and other viewers cannot renew a lost view.
+                if self.owner and self.armed:
+                    self._check_video(self.owner)
                 # A final release can block while a queued manual edge waits.
                 # Recheck authority before dispatching that edge.
                 if self._stopping.is_set():

@@ -1,6 +1,6 @@
 # Console protocol
 
-All UI assets are local to the capture host. All routes use the same origin. The server checks the request host and requires an exact matching Origin for POST and WebSocket requests. Use HTTPS and WSS through the optional tunnel.
+All UI assets are local to the capture host. All routes use the same origin. The server checks the request host and requires an exact matching Origin for POST and WebSocket requests. Use a supervised, access-controlled HTTPS/WSS route for remote physical use. Reserve temporary public tunnels for short supervised fake demos.
 
 ## HTTP
 
@@ -16,11 +16,16 @@ All UI assets are local to the capture host. All routes use the same origin. The
 
 The service accepts JSON bodies up to 1024 bytes. Pairing uses a case-insensitive comparison of ASCII code input. Five attempts per source are allowed in a rolling minute. The `oradjs` cookie has HttpOnly, SameSite Strict and path /, with Secure over HTTPS. Sessions expire after eight hours. Code rotation invalidates all sessions. A missing session returns 401, an origin rejection 403, a malformed request 400, an oversize body 413 and a rate or resource limit 429. Keep credentials out of URLs.
 
+After origin and authentication checks, each request occupies one handler slot until completion or cancellation. This includes the entire lifetime of a stream or WebSocket. `limits.http_limit` defaults to 24 (range 2–256), including one slot reserved for authenticated logout. Allow room for both a socket and a stream per operator. General requests share a token bucket of 60 per second with burst 60 (`http_per_second`). Authenticated logout bypasses that bucket within the total slot limit. Excess requests receive 429 without queuing. Shutdown rejects new requests with 503. Existing control messages, including release, consume no new HTTP admission.
+
+`limits.http_timeout` bounds POST handling and WebSocket upgrade in seconds, default 5 (greater than 0 and at most 30). An expired request can return 408 before response preparation. Set `--http-limit` and `--http-timeout` on the CLI or `http_limit` and `http_timeout` on `Console`. The separate limits of 12 WebSockets and six streams still apply. Enforce connection and per-identity limits at the trusted proxy.
+
 State includes `ok`, `version`, `deadman_ms`, `limits`, `errors` and the following groups.
 
 - `capture` reports width, height, measured fps, frame_age_ms and availability. Frame age can be null before a frame arrives.
 - `stream` reports width, height, measured fps and quality for a matching session stream. Idle rates are zero.
 - `controller` reports global active and available flags. The WebSocket role applies to each individual connection.
+- `manual` reports the current controller's readiness to enable (`ready`), host grant (`armed`), `blocked_reason` and `last_loss`. A viewer can read these flags but cannot act on them. Block reasons are null, `no_controller`, `unavailable`, `session_active`, `capture_unavailable` or `view_unavailable`. A video interruption while armed keeps its reason in `last_loss` through recovery until a successful enable or controller loss.
 - `connections` counts viewers and controllers. `held` counts keys and mouse_buttons.
 - `modes` identifies capture (`synthetic`, `uvc` or `local`), manual HID (`off`, `fake`, `physical` or `local`) and engine (`fake` or `local`). `local` means a host-supplied adapter. The hello also includes these fields.
 - `release_status` reports the latest sink release separately from the engine. Values are `unknown`, `pending`, `sent` and `failed`. The hello, state and controller session acknowledgements also include it. `sent` means the synchronous host write returned successfully. It does not imply that input remains neutral or that the engine stopped.
@@ -28,9 +33,13 @@ State includes `ok`, `version`, `deadman_ms`, `limits`, `errors` and the followi
 
 ## Capture relay
 
-The three optional query parameters are whole decimal numbers. Width defaults to 1280 and is limited to 320–1920, rounded down to an even number. Height follows the source aspect and is even. Frame rate defaults to 20 and is limited to 1–25. JPEG quality defaults to 75 and is limited to 40–90. Duplicate or unknown query keys are rejected.
+The three video settings are optional whole decimal numbers. Width defaults to 1280 and is limited to 320–1920, rounded down to an even number. Height follows the source aspect and is even. Frame rate defaults to 20 and is limited to 1–25. JPEG quality defaults to 75 and is limited to 40–90. Duplicate or unknown query keys are rejected.
 
-The MIME type is `multipart/x-mixed-replace; boundary=adjust`. Each part starts with `--adjust`, followed by Content-Type image/jpeg, Content-Length, a blank line and the JPEG bytes. Lines end with CRLF. A single capture thread keeps the latest frame. Up to six streams share two encoding slots. Slow readers skip frames and a blocked write times out. An unavailable source can return 503 before streaming. Active sessions retain capture through pause and stream changes. Otherwise capture stops after two seconds without viewers. Losing a stream alone does not revoke the controller. Check operator video separately.
+For manual control, open the socket first. Use the controller hello's `view_id` as the `view` query parameter on each stream request, including quality changes. This selector only associates stream progress with the current controller. The host requires its matching authenticated cookie. An invalid or mismatched selector returns 400. Streams without `view` can watch and supply host capture for sessions, but cannot satisfy the manual gate. Replacing the selected stream requires fresh progress and explicit re-enablement.
+
+The MIME type is `multipart/x-mixed-replace; boundary=adjust`. Each part starts with `--adjust`, followed by Content-Type image/jpeg, Content-Length, a blank line and the JPEG bytes. Lines end with CRLF. A single capture thread keeps the latest frame. Up to six streams share two dedicated workers. At most two jobs can be submitted, including jobs whose callers disconnected. Other requests wait before choosing a frame. A worker returns its slot on completion. JPEG requests time out after three seconds and discard results at least one second old. Part writes time out after two seconds. An unavailable source can return 503 before streaming. Shutdown stops submissions and waits for capture and outstanding workers with a one-second deadline.
+
+Active sessions retain capture through pause and stream changes. Otherwise capture stops after two seconds without viewers. Losing a stream alone does not revoke the controller slot. Check actual operator video separately.
 
 Each [local capture source](HOST_INTEGRATION.md#capture-source) returns `server.capture.Sample` with a strictly increasing acquisition sequence, original monotonic timestamp and read-only BGR pixels. Only fresh samples advance the stream. Bare arrays, repeated sequence or time, and stale samples fail capture.
 
@@ -42,6 +51,7 @@ Use JSON text messages up to 8 KiB. Send `{"type":"hello","client":"adjust","ver
 | --- | --- |
 | `heartbeat` | `t` in client milliseconds, normally sent every 100 ms |
 | `ping` | `t` in client milliseconds. The pong echoes it and includes `server_time_ms` |
+| `enable_input` | No additional fields. Explicitly request a manual grant after checking live video |
 | `key` | `action` of down or up, and a supported KeyboardEvent `code` |
 | `mouse_move` | `mode` of abs with normalized `x` and `y` in 0–1, or rel with integer `dx` and `dy` clamped to ±127 |
 | `mouse_button` | `button` of left, right or middle and Boolean `down`. Optional `x` and `y` must appear together and position the pointer before the edge |
@@ -50,6 +60,10 @@ Use JSON text messages up to 8 KiB. Send `{"type":"hello","client":"adjust","ver
 | `session` | `command` and `id` as specified below |
 
 The server emits `state` about twice per second with a per-socket controller flag, capture_fps, stream_fps, frame_age_ms, held_keys and held_buttons. A `released` message carries a reason. An `error` has a code and generic message. Read-only events cannot release another controller's input. Invalid commands can close the connection. Duplicate input edges are ignored. The cap is six simultaneous keys including modifiers.
+
+**Manual client migration within version 1.** Update clients that previously sent edges immediately after hello. Each socket starts disarmed. Wait for a decoded image and a fresh `state` with `manual.ready`. Only after the operator chooses to enable, send `{"type":"enable_input"}` and wait for `manual_ack` with `ok: true` and `manual.armed: true`. On rejection inspect `reason`. A viewer receives `read_only`. Hello and state carry the same `manual` fields as HTTP. A missing grant rejects key, button, move and wheel events with `input_disabled` when otherwise ready.
+
+The relay checks host acquisition age and time since the last successful write to the selected stream at enable, before each edge and on its independent control loop. Both must be under two seconds. Loss of either check while armed disarms first and requests neutral reports, even when the socket continues sending heartbeats. The controller keeps its slot unless a separate fault or revocation occurs. Inspect `release_status` for the write outcome. Recovery never restores the grant. Every release, including session start and STOP, disarms manual input. Neither a fresh stream nor an enable request is required for `release_all` or `emergency_release`. Host writes cannot prove browser rendering.
 
 The control thread owns the sink and checks deadlines independently of HTTP and encoding. A disconnect, protocol error, logout, shutdown or expired session requests release. Controller silence for 800 ms by default revokes control before the release write. Held counters clear only after successful sink release. A blocked write cannot produce `released`. A failed write disables the sink. The `--deadman-ms` range is 250–2000. A delayed tick of at least 110 ms also revokes control once the relay can run again. The transport should use a 40 ms heartbeat and a 120 ms bridge watchdog. Verify the actual device separately.
 
@@ -85,7 +99,7 @@ Example request and acknowledgement, one text message each
 
 Only emergency release among session commands can interrupt a pending command. Other invalid transitions return `invalid_transition`. Start requires an open control sink and a captured frame younger than two seconds. Capture runs on demand, so open the stream first. Missing, failed or stale capture rejects start with `capture_unavailable`. With no sink the connection is read-only. A failed neutral report disables the sink before the engine can start.
 
-The relay clears manual holds before start, and requests sink release at both admission and completion of pause, stop and takeover. Only stable `idle` and `stopped` allow manual keys, buttons, movement or wheel events. Elsewhere these return an `error` with code `session_active` and have no effect. The panel's Stop requests a normal engine stop after confirmation. Emergency release requests an immediate interrupt. The existing STOP button and Esc send `release_all` without confirmation and interrupt an active run. Repeating `release_all` requests fresh neutral reports without transferring the slot or clearing a latched fault. Its `released` acknowledgement covers host input release. Inspect `session.state` separately for engine completion. Browser messages and held counts cannot verify physical neutral state.
+The relay clears manual holds before start, and requests sink release at both admission and completion of pause, stop and takeover. Only stable `idle` and `stopped` permit manual enablement. Elsewhere manual edges return an `error` with code `session_active` and have no effect. The panel's Stop requests a normal engine stop after confirmation. Emergency release requests an immediate interrupt. The existing STOP button and Esc send `release_all` without confirmation and interrupt an active run. Repeating `release_all` requests fresh neutral reports without transferring the slot or clearing a latched fault. Its `released` acknowledgement covers host input release. Inspect `session.state` separately for engine completion. Browser messages and held counts cannot verify physical neutral state.
 
 Controller loss, silence, delayed ticks, authentication loss, protocol failure and server shutdown interrupt the run and release input. Capture loss, an engine failure or a sink fault also stops the run and latches `fault`. Possible codes are `capture_unavailable`, `engine_exit`, `engine_fault`, `engine_timeout`, `release_failed`, `release_timeout` and `hid_fault`. After local inspection, a confirmed `emergency_release` can clear a session fault. A disabled sink requires a host restart.
 

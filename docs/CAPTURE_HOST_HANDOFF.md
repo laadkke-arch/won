@@ -16,7 +16,7 @@ For the exact Python adapter tables, offline composition example and full accept
 | Control relay | Manual input relay, single controller/viewer isolation, STOP/release-all, deadman/watchdog, session state machine, release-status reporting | Shared HID coordinator/sink that owns both physical ports and serializes manual and session-engine output |
 | Session engine | `SessionEngine` protocol, `EngineStatus`, state machine, startup verification, heartbeat/deadline safety, fake engine, controls UI | Real local session/routine engine and adapter (lifecycle, fresh heartbeat, bounded calls, emergency cancel) |
 | Local observation | Only an optional generic read-only health/readiness summary if needed (no frames, no calibration) | Observer/HUD/detector logic, regions/templates/thresholds, calibration data, local reload policy |
-| Operations | Setup/start/status/rotate/stop scripts, optional pinned tunnel launcher, generic tests and docs | Host service/supervisor, local config/permissions, redacted logs/audit, independent stop path, supervised hardware checks |
+| Operations | Setup/start/status/rotate/stop scripts, fake demo tunnel guidance, aggregate HTTP admission, fixed event codes | Host supervisor, access policy, edge fairness, restricted log retention, independent stop path, supervised hardware checks |
 
 **Never put in this repository:** target/session-engine internals, task logic, local configuration, device paths/credentials, raw frames or recordings, local calibration/ROI/templates, runtime data, binaries, virtual environments or browser runtimes.
 
@@ -55,6 +55,8 @@ console = Console(sink=shared_hid_coordinator, source=shared_capture_factory,
 - `engine`: trusted local object implementing `SessionEngine` (§3.4); omit/`None` for the default `FakeEngine`.
 - **CLI modes are separate:** the bundled CLI always uses `FakeEngine` (the fake engine produces no input), but with `--uvc --real-hid` it can still send physical **manual** input. Capture, manual HID and engine modes must be checked/displayed separately; the CLI is not a real automatic session engine.
 - A real automatic session requires a trusted host application maintained **outside this repo** to inject the real engine/source/coordinator. The host app must preserve loopback binding, process lock, private pairing-code delivery, rotation, redacted logging and clean shutdown.
+- Physical remote access needs a supervised, access-controlled HTTPS/WSS route, such as a VPN with an authenticated proxy or a named tunnel with an identity policy. The code remains reusable until rotation or restart. Every paired viewer can compete for control on reconnect. Keep a single trusted operator group and rotate when access changes. Quick Tunnels are for short supervised fake demos only.
+- Configure `http_limit` and `http_timeout` locally. The default 24 handlers include sockets, streams and one reserved logout slot. Follow [protocol limits](PROTOCOL.md#http) and bound connections by identity at the trusted edge.
 
 ### 3.2 Capture source contract
 
@@ -66,6 +68,8 @@ console = Console(sink=shared_hid_coordinator, source=shared_capture_factory,
 - `close()`: promptly detach/release the source/subscription; safe after partial open/failure.
 
 Console behavior: capture opens on viewer demand; an active session retains the subscription while paused; without viewers/active session it closes after about two seconds. `capture_ready` requires a fresh frame (<2 s); start is rejected and an active session faults if freshness is lost. If the host needs frames independently, provide one shared capture hub with separate subscriptions for console, engine and local observer; closing the console subscription must not close other consumers' physical device. Frames stay in memory only; no frame files, history or pixel logs.
+
+Manual input also requires recent host writes to the controller's selected stream. Both acquisition and stream progress must be younger than two seconds. A healthy viewer cannot supply that progress. The host cannot observe actual display progress, so verify motion in the operator browser. Two encoding slots remain occupied until their jobs finish even under HTTP cancellation.
 
 ### 3.3 HID sink / shared coordinator contract
 
@@ -117,13 +121,14 @@ class SessionEngine(Protocol):
 | Event | Required behavior before accepting more input |
 |---|---|
 | Startup/restart | Begin disarmed; verify exclusive devices, fresh stopped engine and successful neutral sink operation; fail closed on uncertainty. |
+| Manual input | Bind the controller stream with `view_id`, wait for `manual.ready`, explicitly request `enable_input` and check `manual_ack`. On video loss disarm, release and report `manual.last_loss`. Keep the slot under normal deadlines. Verify fresh motion and enable again. STOP, Esc and emergency release work without video. |
 | Start (controller only) | Revoke manual authority, discard queued manual work, neutralize; require fresh capture and current controller. Only after confirmed `running` issue a new generation grant. |
 | Pause/resume | Invalidate engine output before pause; keep manual reservation (never mix); after confirmed resume issue a new engine generation. |
 | Manual takeover | Allowed only from `paused` (running requires Stop or Emergency release; reason `takeover_requires_pause`). Console performs normal stop of engine, blocks input until stopped and final sink release confirmed, then returns to `stopped`; manual input requires explicit re-enable/rearm. |
 | Stop | Confirmed normal stop; engine stopped, release completed; manual input only after confirmed safe stop. |
 | Emergency release / STOP / Esc | Immediate interrupt of any pending transition, cancel/stop engine and release all inputs; priority over stale/conflicting command IDs; controller slot retained. From `fault`, confirmed emergency release can clear session fault. |
 | Controller loss / deadman / auth/logout / disconnect | Interrupt session and release input; controller slot revoked/handover only under single-controller rules. |
-| Faults | Stale/missing capture, HID fault/write failure, engine crash/timeout/exception, release timeout; latch `fault`, block manual/new starts until local inspection and emergency release confirmation. |
+| Faults | Capture loss during an active session, HID failure, engine failure or a release timeout latches `fault`. Block manual input and new starts until inspection and confirmed emergency release. A failed sink requires restart. |
 | Shutdown | Clear input, interrupt engine, stop capture, close tunnel/sink, remove connection file; propagate unhealthy timeouts to supervisor; independent watchdog/local isolation covers hung drivers. |
 
 ## 5. Capture-host handoff checklist
@@ -135,13 +140,13 @@ class SessionEngine(Protocol):
 - [ ] Local configuration/secrets private and ignored; logs redact credentials, payloads, frames and private device identities; audit events bounded/fixed-code.
 - [ ] Fake/memory-port tests through `Console` with a distinct adapter, one fake writer, two input producers and a frame hub: no cross-generation events, no double-open, no automatic rearm, blocked/failed release, late start/resume, delayed polls, controller loss mid-transition, shutdown/cancellation and cleanup.
 - [ ] Supervised hardware smoke (only with local authorization, an emergency disconnect and independent neutral verification): pairing/view/stream, manual key/pointer/button/wheel/tick, session start/pause/resume/takeover/stop/emergency, controller loss/network drop, capture loss/stale, HID unplug/write failure, engine kill, host shutdown/restart, neutral state and no leftover processes/tunnel/runtime files.
-- [ ] Operations runbook: setup/start/status/rotate/stop, private/access-controlled remote route (prefer supervised VPN/named tunnel over public Quick Tunnel for physical use), pairing-code delivery over private channel, rollback/stop and stale-state cleanup.
+- [ ] Verify setup, start, status, rotation, stop, access denial, private pairing delivery, rollback and stale-state cleanup on the supervised route.
 
 ## 6. Current implementation status and gaps
 
-- **Implemented and fake-tested:** M1 manual remote console; M2 session state machine and `FakeEngine` safety; M3 paused-only takeover with explicit manual rearm, startup/deadline checks, timestamped capture `Sample`, release-status separation, unhealthy-shutdown errors, single-writer offline example and integration tests. Verified on Windows/CPython 3.13 with fake/memory devices; Linux/macOS M2/M3 and Chromium re-run remain unverified in this environment.
-- **Not in this repo:** real capture-host host application, shared capture hub/HID coordinator/engine adapter, local observation/calibration and target logic. CLI always uses `FakeEngine`; it is not a real automatic session engine.
-- **Remaining capture-host/console work:** integrate the real local host adapter and run supervised hardware neutral-state tests; consider capture-health gating for manual arming/holds; bound encoder concurrency under cancellation; aggregate admission/fairness at the trusted edge; operator trust model and access-controlled route for physical use; M4 only as a thin optional local health summary; M5 operations/security hardening and CI/Linux browser verification.
+- Fake tests cover manual and session arbitration, paused takeover, startup and release deadlines, capture metadata, explicit manual enablement, lost video, bounded encoding under cancellation, aggregate admission, audit events and shutdown. See [verification](../VERIFICATION.md) for platform and browser limits.
+- Keep the real host application, device coordinator, session engine, observation and configuration local. The bundled CLI always uses `FakeEngine`. M4 can add an optional authenticated read-only health summary.
+- Remaining work includes external adapter integration, operator identity and edge policy verification, platform and browser checks, supervised hardware isolation and independent neutral-state proof.
 
 ## 7. Guardrails
 

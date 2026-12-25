@@ -6,7 +6,7 @@ Use a trusted computer with a current desktop browser, JavaScript, first-party c
 
 1. Open the HTTPS address provided by the capture host operator, or the loopback URL for a local demo. Use the address on its own. Enter the current pairing code in the form and select **Pair and connect**. Do not put the code in a link or save it in a password manager.
 2. Check **Connected**, **Controller** and the moving source display. A **Read-only** tab can watch. The first connected controller keeps its place even while input is paused.
-3. Choose a pointer mode and a quality preset. Select **Enable input** in absolute mode or **Lock pointer** in relative mode. The mint outline and **Input live** indicate that the display has keyboard focus. Keyboard users can tab to the paused display and press Enter.
+3. Verify motion, choose a pointer mode and a quality preset. Select **Enable input** in absolute mode or **Lock pointer** in relative mode. Wait for the host to accept the request. The mint outline and **Input live** indicate that input is enabled. Keyboard users can tab to the paused display and press Enter.
 4. As controller, use **STOP** or press **Esc** to request release of held keys and buttons. The pointer unlocks and this tab pauses. **Last host release sent** records a completed host write. Wait for **Stopped** if a session was active. A pending, failed or unknown release requires checking the host before resuming. Verify the source display and link independently.
 5. Open **Connection** to **Disconnect** and give up the controller slot, or **Sign out** to end the browser session. Disconnect keeps the browser paired. Signing out clears the view in other tabs on this origin in browsers supporting BroadcastChannel. At the end of a session, sign out and ask the capture host operator to stop the service.
 
@@ -39,8 +39,8 @@ The host can limit the delivered resolution or rate. Capture and stream rates an
 ## Troubleshooting
 
 - **Pairing failed** — verify the current host address and code. After a rate limit, wait before retrying. If pairing loops, check first-party cookies and JavaScript.
-- **Read-only** — disconnect or close the controlling tab, then select **Reconnect**. STOP releases this tab's inputs without transferring control.
-- **No video or stale capture** — pause, try Low, and check the capture host and network. Input requires a decoded image and is paused if the host reports an invalid frame age or one at least two seconds old. If the image freezes despite normal readings, stop input and reconnect.
+- **Read-only** — STOP and session commands are unavailable to viewers. Disconnect or close the controlling tab, then select **Reconnect** to request the slot.
+- **No video or stale capture** — STOP and Esc still work without video. The host disarms on lost capture or stalled writes to this tab's stream, even if another viewer still receives video. The browser requires an initial decode and fresh timing updates. Verify motion after recovery and enable input again. If the image freezes despite normal readings, stop input and reconnect.
 - **Reconnecting** — the browser retries with delays from half a second up to 15 seconds. Check connectivity and whether the host was restarted. Use **Pair again** if the session ended.
 - **Pointer lock declined** — check browser permissions or switch to Absolute. If the browser keeps a shortcut, release and check the local and source windows before continuing.
 - **Sign-out unconfirmed** — disconnect, clear this site's cookies and site data, close the tabs and contact the capture host operator before leaving the workstation.

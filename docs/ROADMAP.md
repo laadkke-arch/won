@@ -5,7 +5,7 @@ This repository supplies the remote console, capture and control relays, browser
 ## Current baseline
 
 - The loopback service defaults to synthetic capture and fake HID. Optional Linux modes support UVC and an external HID bridge. The bundled CLI always uses `FakeEngine`.
-- [Verification](../VERIFICATION.md) tracks server, Chromium and Node coverage. Check physical capture, HID, external engines and public tunnels separately under supervision.
+- [Verification](../VERIFICATION.md) tracks server, Chromium and Node coverage. Use Quick Tunnels only for short supervised fake demos. Physical remote operation needs an access-controlled HTTPS/WSS route, such as a supervised VPN or named tunnel with an identity policy. The code is reusable until rotation or restart. All paired viewers must be trusted to acquire control on reconnect.
 
 ## Milestones
 
@@ -20,13 +20,15 @@ The controller can start, pause, resume, stop and emergency-release a capture-ho
 - Emergency retries clear the sink independently of engine completion. Tests cover stale IDs, viewer isolation, failed release, interrupted takeover, reconnect, shutdown and delayed output.
 - Startup requires a fresh stopped engine and a neutral sink. The UI separates host release status from engine state and shows capture, manual and engine modes. Capture adapters supply original acquisition metadata. Shutdown timeouts surface as errors.
 - The [host contract](HOST_INTEGRATION.md) and [offline example](../examples/local_host.py) show how a local application can share capture and use one HID writer. Real adapter integration and physical neutral-state checks remain local.
+- Manual edges now require explicit host enablement, fresh capture and progress on the controller's stream. Video loss disarms and releases while retaining the controller slot under normal deadlines. Recovery requires an operator action.
 
 ### M4 — Optional local observation health (future)
 - Keep observation and any signals to the engine inside the capture host application. Reuse the sole capture owner. Keep analysis code and configuration outside the console.
 - If needed, define a small read-only health interface for readiness, freshness and bounded fault codes. Test it with synthetic status values. Expose at most an authenticated summary. Give it no command or HID authority.
 
-### M5 — Operations and security hardening (future)
-- Validate console settings, readiness checks, safe restart and cleanup. Keep deployment values and service credentials private. Audit transitions and release failures with fixed event codes and bounded retention.
+### M5 — Operations and security hardening (in progress)
+- Implemented aggregate HTTP admission with a reserved logout slot, two encoding workers bounded through cancellation, fixed audit events and cleanup checks for shutdown without a tunnel.
+- Verify access policy, per-identity fairness, readiness, safe restart and cleanup on the capture host. Require bounded, private retention for any collected events. Keep deployment values and service credentials private.
 - Regression-test existing pairing limits, expiry, rotation, origin checks and viewer isolation. Review proxy trust and recovery procedures.
 - Run fake-mode CI and browser checks across supported environments. Document dependency compatibility, release changes and license decisions.
 

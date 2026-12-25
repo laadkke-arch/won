@@ -8,11 +8,13 @@ You only need a modern desktop browser, the current HTTPS address from the captu
 
 1. Open the address and enter the code in the form. Keep the code out of URLs, command history and recordings.
 2. Check **Connected**, your role, the moving image and the capture, manual HID and engine modes. **Manual physical** allows real manual input even with a fake engine. Verify any **local** mode with the capture host operator. The first eligible authenticated handshake gets control. Other connections can watch.
-3. For manual control, choose **Absolute** or **Relative**, then **Enable input** or **Lock pointer**. For session control, leave manual input paused and choose **Start**. Only the controller can issue commands.
+3. For manual control, choose **Absolute** or **Relative**, then **Enable input** or **Lock pointer**. Wait for **Input live**. The host requires fresh capture and progress on your own stream. Video loss disarms input and requests release while keeping your slot. Verify motion and enable again after recovery. For session control, leave input paused and choose **Start**.
 4. **STOP** or **Esc** requests an interrupt and release of keys and buttons. Check **Last host release sent** and the session state separately. The host cannot confirm physical delivery. If video freezes or release is uncertain, ask the capture host operator to isolate the bridge.
 5. **Connection → Disconnect** gives up control. A viewer can then select **Reconnect**. **Sign out** ends the browser session.
 
 See [browser controls](web/README.md) and [security and safety limits](SECURITY.md). The source display seat requires no additional software.
+
+**Pair only operators trusted to control the source display seat.** The code is reusable until rotation or restart. The eight-hour expiry applies to the browser session. Any paired viewer can reconnect and claim the next free controller slot. Rotate the code when access changes.
 
 ## Control a session
 
@@ -86,6 +88,8 @@ Use a second terminal in the same checkout for these actions.
 
 The server accepts only loopback binds. The default is `127.0.0.1:8788`. For a different port, append `--port 8877`. Status exits 1 when stopped. Ctrl+C, TERM and HUP initiate shutdown. The host releases input, closes the capture source, stops any managed tunnel and leaves an empty lock file.
 
+The default `--http-limit 24` counts active handlers, including sockets and streams, with one place reserved for authenticated logout. `--http-timeout 5` bounds POSTs and WebSocket upgrades in seconds. See [admission limits](docs/PROTOCOL.md#http) for rate and stream limits. The CLI emits fixed JSON events for roles, session decisions and outcomes, host releases and shutdown. Keep any retained logs private and bounded. See [audit and capacity](SECURITY.md#audit-and-capacity).
+
 ### Optional hardware
 
 UVC mode uses the default video device through OpenCV and V4L2. Check permissions and exclusive ownership before opening it.
@@ -104,20 +108,23 @@ UVC mode uses the default video device through OpenCV and V4L2. Check permission
 
 The test uses memory-only ports. Check the [bridge interface](docs/PROTOCOL.md#physical-bridge-interface) and rerun the test after adapter changes. Physical startup opens both ports and sends neutral reports. Use it only with authorized exclusive access to the devices, a local operator and a way to disconnect the bridge. The source display seat receives only physical HID input.
 
-### Optional temporary HTTPS access
+### Remote access for physical use
 
-A Quick Tunnel makes the pairing page public. Use it only for a short supervised session. Read [Cloudflare's Quick Tunnel limitations](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) before continuing.
+Use a supervised, access-controlled HTTPS/WSS route to the loopback service, such as a private VPN with an authenticated proxy or a named tunnel with an identity policy. Restrict access to a single trusted operator group. The capture host application must explicitly configure the trusted hostname and proxy hop. Verify the entire route in fake mode, including denial of unapproved users, video progress, release and disconnect. Keep local supervision and independent bridge isolation available throughout physical use.
+
+### Optional Quick Tunnel for a short supervised fake demo only
+
+A Quick Tunnel makes the pairing page public. Keep physical capture and HID disconnected. Read [the tunnel limitations](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) before continuing.
 
 1. Stop the local demo. On Linux x86-64 run `bash scripts/install_cloudflared.sh`. It checks the SHA-256 digest of a [pinned release](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.2) and installs it under the ignored `bin/` directory.
 2. Run `bash scripts/run_remote.sh --fake-capture --fake-hid`. The supervisor starts the loopback service, waits for tunnel registration and prints the temporary HTTPS URL and pairing code in the interactive terminal.
 3. Give the authorized operator the address and send the code separately over a private channel. Verify motion, STOP, disconnect and sign-out in fake mode. Stop the supervisor with Ctrl+C or `bash scripts/stop.sh`.
-4. For separately authorized physical operation, configure and check the bridge first. Use `bash scripts/run_remote.sh --uvc --real-hid`. Stop immediately after use.
 
-The supervisor trusts only local addresses and the exact host it receives at registration. A separately managed proxy needs explicit trust configuration.
+Registration alone cannot establish end-to-end availability or continued video delivery. The supervisor trusts only local addresses and the exact host it receives at registration.
 
 ## Roadmap
 
-M3 adds paused manual takeover and a capture-host integration example. See the [roadmap](docs/ROADMAP.md) and [next steps](docs/NEXT_SESSION.md) for local observation and operations work.
+M3 adds paused manual takeover and a capture-host integration example. See the [roadmap](docs/ROADMAP.md) and [next steps](docs/NEXT_SESSION.md) for optional read-only health reporting and operations work.
 
 ## Test and troubleshoot
 

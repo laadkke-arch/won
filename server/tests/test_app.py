@@ -2,6 +2,7 @@ import asyncio
 import json
 import time
 import unittest
+from unittest.mock import patch
 
 import aiohttp
 from aiohttp import web
@@ -32,9 +33,11 @@ async def receive(ws, kind):
 
 
 class ConsoleCase(unittest.IsolatedAsyncioTestCase):
+    host_options = {}
+
     async def asyncSetUp(self):
         self.sink = FakeHID()
-        self.host = Console(self.sink)
+        self.host = Console(self.sink, **self.host_options)
         self.runner = web.AppRunner(self.host.app, access_log=None, handler_cancellation=True,
                                     auto_decompress=False, shutdown_timeout=1)
         await self.runner.setup()
@@ -44,8 +47,12 @@ class ConsoleCase(unittest.IsolatedAsyncioTestCase):
         self.client = aiohttp.ClientSession(base_url=self.url, cookie_jar=aiohttp.DummyCookieJar())
         self.headers = {"Origin": self.url}
         self.ws = []
+        self.views = {}
+        self.stream = None
 
     async def asyncTearDown(self):
+        if self.stream is not None:
+            self.stream.close()
         for ws in self.ws:
             await ws.close()
         await self.client.close()
@@ -53,6 +60,7 @@ class ConsoleCase(unittest.IsolatedAsyncioTestCase):
             await self.runner.cleanup()
         self.assertFalse(self.host.capture.thread.is_alive())
         self.assertFalse(self.host.relay._thread.is_alive())
+        self.assertEqual(self.host.http_active, 0)
         self.assertIsNone(self.host.capture.latest)
         self.assertTrue(self.sink.closed)
         self.assertFalse(self.sink.keys or self.sink.buttons)
@@ -76,15 +84,91 @@ class ConsoleCase(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(data["version"], 1)
             self.assertEqual(data["deadman_ms"], 800)
             self.assertTrue(data["ok"])
+            self.views[ws] = data["view_id"]
+            self.assertEqual(data["view_id"] is not None, controller)
         return ws
 
     async def get(self, path):
         return await self.client.get(path, headers=self.headers)
 
+    async def video(self, ws, quality=60):
+        if self.stream is not None:
+            self.stream.close()
+        self.stream = await self.get(f"/stream.mjpg?view={self.views[ws]}&width=320&quality={quality}")
+        self.assertEqual(self.stream.status, 200)
+
+    async def arm(self, ws):
+        if not self.host.relay.manual()["ready"]:
+            await self.video(ws)
+        await ws.send_json({"type": "enable_input"})
+        ack = await receive(ws, "manual_ack")
+        self.assertTrue(ack["ok"] and ack["manual"]["armed"], ack)
+
     async def hold(self, ws):
+        await self.arm(ws)
         await ws.send_json(DOWN)
         await ws.send_json(BUTTON)
         await until(lambda: self.sink.keys == {"A"} and self.sink.buttons == {1})
+
+
+class Admission(ConsoleCase):
+    host_options = dict(http_limit=4, http_timeout=1)
+
+    async def test_http_slots_shared_across_streams_and_sockets_with_reserved_logout(self):
+        await self.pair()
+        ws = await self.connect()
+        await self.hold(ws)
+        extra = await self.get("/stream.mjpg?width=320")
+        self.addCleanup(extra.close)
+        self.assertEqual(self.host.http_active, 3)
+        full = await asyncio.gather(self.get("/api/state"), self.get("/"), self.get("/stream.mjpg"))
+        for response in full:
+            self.assertEqual(response.status, 429)
+            self.assertEqual(await response.json(), {"ok": False})
+        with self.assertRaises(aiohttp.WSServerHandshakeError) as err:
+            await self.client.ws_connect("/ws", headers=self.headers)
+        self.assertEqual(err.exception.status, 429)
+        await ws.send_json({"type": "release_all"})
+        await receive(ws, "released")
+        self.assertFalse(self.sink.keys or self.sink.buttons)
+        await self.hold(ws)
+        result = await self.client.post("/api/logout", headers=self.headers, json={})
+        self.assertEqual(result.status, 200)
+        await until(lambda: self.host.http_active == 0)
+        self.assertFalse(self.host.streams or self.host.sockets or self.sink.keys or self.sink.buttons)
+
+    async def test_timeout_and_cancelled_request_restore_admission(self):
+        async def stall(*_):
+            await asyncio.Event().wait()
+
+        with patch.object(self.host.auth, "pair", side_effect=stall):
+            tasks = [asyncio.create_task(self.client.post("/api/pair", headers=self.headers, json={}))
+                     for _ in range(3)]
+            await until(lambda: self.host.http_active == 3)
+            self.assertEqual((await self.get("/")).status, 429)
+            tasks[0].cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await tasks[0]
+            await until(lambda: self.host.http_active == 2)
+            self.assertEqual((await self.get("/")).status, 200)
+            for result in await asyncio.gather(*tasks[1:]):
+                self.assertEqual(result.status, 408)
+            self.assertEqual(self.host.http_active, 0)
+        await self.pair()
+
+    async def test_http_rate_shared_by_routes_but_not_stop_or_sign_out(self):
+        await self.pair()
+        ws = await self.connect()
+        await self.hold(ws)
+        self.host.http_budget.rate = 0
+        self.host.http_budget.left = 1
+        self.assertEqual((await self.get("/")).status, 200)
+        self.assertEqual((await self.get("/api/state")).status, 429)
+        await ws.send_json(dict(type="session", command="emergency_release", id=1))
+        self.assertTrue((await receive(ws, "session_ack"))["ok"])
+        self.assertFalse(self.sink.keys or self.sink.buttons)
+        result = await self.client.post("/api/logout", headers=self.headers, json={})
+        self.assertEqual(result.status, 200)
 
 
 class Site(ConsoleCase):
@@ -276,6 +360,7 @@ class Site(ConsoleCase):
     async def test_six_key_limit(self):
         await self.pair()
         ws = await self.connect()
+        await self.arm(ws)
         for c in "ABCDEF":
             await ws.send_json({**DOWN, "code": "Key" + c})
         await until(lambda: len(self.sink.keys) == 6)

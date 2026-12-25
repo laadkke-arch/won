@@ -5,8 +5,10 @@ import contextlib
 from ipaddress import ip_address
 import json
 import logging
+from logging.handlers import QueueHandler, QueueListener
 import os
 from pathlib import Path
+import queue
 import re
 import select
 import signal
@@ -35,7 +37,9 @@ def arguments(argv):
     parser.add_argument("--host", default="127.0.0.1", help="loopback IP address")
     parser.add_argument("--port", type=int, default=8788, help="TCP port, 0 for an ephemeral port")
     parser.add_argument("--deadman-ms", type=int, default=800)
-    parser.add_argument("--tunnel", action="store_true", help="explicitly publish a temporary HTTPS address")
+    parser.add_argument("--http-limit", type=int, default=24, help="aggregate handlers including one logout slot")
+    parser.add_argument("--http-timeout", type=float, default=5, help="POST and upgrade deadline in seconds")
+    parser.add_argument("--tunnel", action="store_true", help="temporary HTTPS for supervised fake demos")
     capture = parser.add_mutually_exclusive_group()
     capture.add_argument("--fake-capture", dest="uvc", action="store_false")
     capture.add_argument("--uvc", action="store_true")
@@ -55,6 +59,8 @@ def arguments(argv):
     args.host = str(ip)
     if not 0 <= args.port <= 65535 or not 250 <= args.deadman_ms <= 2000:
         parser.error("port must be 0..65535 and deadman-ms 250..2000")
+    if not 2 <= args.http_limit <= 256 or not 0 < args.http_timeout <= 30:
+        parser.error("http-limit must be 2..256 and http-timeout greater than zero and at most 30")
     if args.hid == "bridge" and not args.uvc:
         parser.error("physical HID requires explicit --uvc")
     if sys.platform != "linux" and (args.uvc or args.tunnel or args.action != "start"):
@@ -73,6 +79,38 @@ def configure_logs():
     log.setLevel(logging.INFO)
     log.addHandler(handler)
     log.propagate = False
+    return handler
+
+
+class EventBuffer(QueueHandler):
+    """Never wait for stderr from the relay, even during release."""
+    overflow = False
+
+    def enqueue(self, record):
+        try:
+            self.queue.put_nowait(record)
+        except queue.Full:
+            self.overflow = True
+
+
+@contextlib.contextmanager
+def buffered_events(output):
+    events = EventBuffer(queue.Queue(256))
+    listener = QueueListener(events.queue, output)
+    listener.start()
+    log.removeHandler(output)
+    log.addHandler(events)
+    try:
+        yield
+    finally:
+        # The runner has finished device cleanup. Drain before the listener
+        # sends its stop marker, which also needs a free slot.
+        log.removeHandler(events)
+        events.queue.join()
+        listener.stop()
+        log.addHandler(output)
+        if events.overflow:
+            log.warning("audit_overflow")
 
 
 def connection(url, code):
@@ -169,14 +207,17 @@ async def close_tunnel(process, reader):
 
 
 async def cleanup(runner, process, reader):
+    log.info("cleanup_started")
     try:
-        CONNECTION.unlink(missing_ok=True)
-    finally:
-        try:
-            await runner.cleanup()
-        finally:
+        async with contextlib.AsyncExitStack() as pending:
             if process:
-                await close_tunnel(process, reader)
+                pending.push_async_callback(close_tunnel, process, reader)
+            pending.push_async_callback(runner.cleanup)
+            CONNECTION.unlink(missing_ok=True)
+    except BaseException:
+        log.error("cleanup_failed")
+        raise
+    log.info("cleanup_complete")
 
 
 async def serve(args, lock):
@@ -206,10 +247,11 @@ async def serve(args, lock):
         host = f"[{args.host}]" if ipv6 else args.host
         url = f"http://{host}:{port}"
         sink = {"fake": FakeHID, "bridge": Bridge, "off": lambda: None}[args.hid]()
-        console = Console(sink, UVC if args.uvc else Synthetic, args.deadman_ms)
+        console = Console(sink, UVC if args.uvc else Synthetic, args.deadman_ms,
+                          http_limit=args.http_limit, http_timeout=args.http_timeout)
         runner = web.AppRunner(console.app, access_log=None, handler_cancellation=True,
                                auto_decompress=False, shutdown_timeout=1)
-        process = None
+        process = reader = None
         stop_task = asyncio.create_task(stopped.wait())
         try:
             await runner.setup()
@@ -258,7 +300,7 @@ def main():
     os.umask(0o077)
     os.chdir(ROOT)
     args = arguments(sys.argv[1:])
-    configure_logs()
+    output = configure_logs()
     RUN.mkdir(mode=0o700, exist_ok=True)
     if os.name != "nt":
         RUN.chmod(0o700)
@@ -272,7 +314,8 @@ def main():
             return 1
         CONNECTION.unlink(missing_ok=True)
         try:
-            asyncio.run(serve(args, lock))
+            with buffered_events(output):
+                asyncio.run(serve(args, lock))
         finally:
             lock.truncate(0)
     return 0
@@ -284,6 +327,6 @@ if __name__ == "__main__":
     except BridgeUnavailable:
         log.error("hid_v2_unavailable_check_HID_V2_SRC_and_HID_V2_PACKAGE")
         sys.exit(1)
-    except Exception as exc:
-        log.error("failed_%s", type(exc).__name__)
+    except Exception:
+        log.error("launcher_failed")
         sys.exit(1)
