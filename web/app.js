@@ -47,11 +47,12 @@ const presets = {
 
 const sessionLabels = {
   start: "Start", pause: "Pause", resume: "Resume", stop: "Stop",
-  emergency_release: "Emergency release"
+  takeover: "Manual takeover", emergency_release: "Emergency release"
 };
 const sessionReasons = {
   read_only: "Only the controller can send commands.",
   invalid_transition: "This command is unavailable in the current state.",
+  takeover_requires_pause: "While running, use Stop or Emergency release first.",
   out_of_order: "Command arrived out of order.",
   id_conflict: "Command ID already used.",
   capture_unavailable: "Capture unavailable or stale.",
@@ -62,6 +63,23 @@ const sessionReasons = {
   release_timeout: "Release timed out. Check the capture host.",
   release_failed: "Release unconfirmed. Check the capture host."
 };
+
+function releaseLabel(status) {
+  if (status === "sent") return "Last host release sent";
+  if (status === "pending") return "Host release pending…";
+  if (status === "failed") return "Host release failed. Check the bridge.";
+  return "Host release unknown";
+}
+
+function inputPolicy(session, controller, busy, releaseStatus) {
+  const available = controller && !busy && !session?.pending &&
+    (releaseStatus === undefined || releaseStatus === "sent");
+  return {
+    // A version 1 manual-only host can omit the session snapshot.
+    manual: available && (!session || ["idle", "stopped"].includes(session.state)),
+    takeover: available && session?.state === "paused"
+  };
+}
 
 function retryDelay(attempt) {
   return Math.min(15000, 500 * 2 ** Math.min(attempt, 5));
@@ -115,11 +133,13 @@ function workstation() {
   let movement = null, moveTimer, lastMove = 0;
   let lastResponse = 0, lastPing = 0, started = 0;
   let session = null, commandId = 0, waiting = null, ackTimer, confirmTimer;
+  let releaseStatus;
   const sessionStop = byId("session-stop");
   const sessionNote = byId("session-note");
   const locked = () => document.pointerLockElement === surface;
-  const manualBlocked = () => Boolean(waiting || (session && !["idle", "stopped"].includes(session.state)));
-  const ready = () => connected && controller && videoReady && !stale && !manualBlocked();
+  const access = () => inputPolicy(session, connected && controller, Boolean(waiting || releaseTimer), releaseStatus);
+  const manualBlocked = () => !access().manual;
+  const ready = () => videoReady && !stale && !manualBlocked();
   const canSend = () => ready() && active && document.activeElement === surface &&
     !document.hidden && (!relative || locked());
 
@@ -145,10 +165,12 @@ function workstation() {
   }
   function controls() {
     surface.classList.toggle("active", active);
+    byId("stop").disabled = !connected || !controller;
+    byId("release-state").textContent = releaseLabel(releaseTimer ? "pending" : releaseStatus);
     byId("input-state").textContent = manualBlocked() ? "Manual input off" : active ? "Input live" : "Input paused";
     byId("input-state").classList.toggle("on", active);
     arm.hidden = connected && !controller;
-    arm.disabled = !ready() || locking || Boolean(releaseTimer);
+    arm.disabled = !ready() || locking;
     arm.textContent = active ? "Pause input" : relative ? "Lock pointer" : "Enable input";
     byId("abs").disabled = manualBlocked();
     byId("rel").disabled = manualBlocked() || !surface.requestPointerLock;
@@ -157,6 +179,7 @@ function workstation() {
     byId("session-start").disabled = !available || !ready() || active || locking;
     byId("session-pause").disabled = !available || session.state !== "running";
     byId("session-resume").disabled = !available || session.state !== "paused" || !videoReady || stale;
+    byId("session-takeover").disabled = !access().takeover;
     sessionStop.disabled = !available || !["running", "paused"].includes(session.state);
     byId("session-emergency").disabled = !owner;
     counts();
@@ -171,6 +194,10 @@ function workstation() {
 
   function sessionHint() {
     if (session?.state === "fault") return "Check the capture host before using Emergency release to reset.";
+    if (session?.pending === "takeover") return "Ending the paused session. Waiting for input release…";
+    if (session?.state === "stopping") return "Waiting for the session to stop and release input…";
+    if (session?.state === "paused" && !session.pending) return "Take manual control ends the paused session.";
+    if (session?.state === "running") return "For manual input, use Stop or Emergency release first.";
     if (session && !["idle", "stopped"].includes(session.state)) return "Stop the session to enable manual input.";
     return "Enable input when you are ready.";
   }
@@ -187,7 +214,7 @@ function workstation() {
       ? sessionReasons[next.last_error] || "Session fault." : "";
     if (!next) sessionNote.textContent = "";
     if (controller && next && !releaseTimer) {
-      notice(next.state === "stopped" ? "All inputs released." : sessionHint());
+      notice(sessionHint());
     }
     if (manualBlocked()) clearInput();
     else controls();
@@ -275,7 +302,7 @@ function workstation() {
   }
 
   function enable() {
-    if (!ready() || releaseTimer || guide.open || document.hidden) return;
+    if (!ready() || guide.open || document.hidden) return;
     surface.focus({preventScroll: true});
     if (relative && !locked()) {
       if (locking) return;
@@ -396,6 +423,10 @@ function workstation() {
       if (connected || data.version !== 1) return lost();
       connected = true;
       started = performance.now();
+      releaseStatus = data.release_status;
+      const modes = data.modes;
+      byId("host-modes").textContent = modes
+        ? "Capture " + modes.capture + " · Manual " + modes.manual + " · Engine " + modes.engine : "";
       if (!stale) error("");
       ownership(data.controller);
       if (data.session) showSession(data.session);
@@ -403,6 +434,12 @@ function workstation() {
       return;
     }
     if (data.type === "error") {
+      if (data.code === "release_failed" || data.code === "unavailable") {
+        releaseStatus = data.code === "release_failed" ? "failed" : "unknown";
+        clearInput();
+        error("Release unconfirmed. Check the capture host and bridge.");
+        return;
+      }
       if (data.code === "session_active") {
         clearInput();
         notice("Manual input unavailable during a session.");
@@ -413,6 +450,11 @@ function workstation() {
       return;
     }
     if (!connected) return;
+    if (data.release_status !== undefined && releaseStatus !== data.release_status) {
+      releaseStatus = data.release_status;
+      if (releaseStatus !== "sent") clearInput();
+      else controls();
+    }
     switch (data.type) {
       case "state":
         if (typeof data.controller === "boolean" && data.controller !== controller) {
@@ -432,8 +474,9 @@ function workstation() {
       case "released":
         clearTimeout(releaseTimer);
         releaseTimer = null;
+        releaseStatus = "sent";
         clearInput();
-        notice(session?.state === "fault" ? sessionHint() : "All inputs released.");
+        notice("Host sent release. Check the session state.");
         break;
     }
   }
@@ -447,6 +490,8 @@ function workstation() {
     waiting = null;
     commandId = 0;
     releaseTimer = null;
+    releaseStatus = "unknown";
+    byId("host-modes").textContent = "";
     const previous = socket;
     socket = null;
     connected = controller = stale = false;
@@ -710,6 +755,6 @@ function workstation() {
 }
 
 if (typeof document === "undefined") {
-  module.exports = {presets, retryDelay, framePoint, wheelNotches, browserShortcut};
+  module.exports = {presets, retryDelay, framePoint, wheelNotches, browserShortcut, inputPolicy, releaseLabel};
 } else if (byId("pair")) pairing(byId("pair"));
 else if (byId("surface")) workstation();

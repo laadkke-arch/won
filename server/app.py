@@ -10,7 +10,9 @@ from aiohttp import WSMsgType, web
 import cv2
 
 from .auth import COOKIE, Pairing, authorized_origin, body, denied, headers
-from .capture import Capture, Synthetic, scaled_height
+from .capture import Capture, Synthetic, UVC, scaled_height
+from .devices import Bridge, FakeHID
+from .engine import FakeEngine
 from .protocol import Invalid, LIMITS, parse, require
 from .relay import Peer, Relay
 
@@ -74,6 +76,13 @@ class Console:
         self.public_host = None
         self.capture = Capture(source)
         self.relay = Relay(sink, deadman_ms, engine=engine, capture_ready=self.capture.ready)
+        self.capture.keep_alive = lambda: self.relay.session.snapshot["state"] in (
+            "starting", "running", "paused", "stopping")
+        self.modes = dict(
+            capture="synthetic" if source is Synthetic else "uvc" if source is UVC else "local",
+            manual="off" if sink is None else "fake" if type(sink) is FakeHID else
+                   "physical" if type(sink) is Bridge else "local",
+            engine="fake" if type(self.relay.session.engine) is FakeEngine else "local")
         self.sockets = {}
         self.streams = set()
         self.errors = 0
@@ -98,9 +107,13 @@ class Console:
     async def shutdown(self, app):
         self.closing = True
         self.auth.sessions.clear()
-        await self.relay.stop()
-        await self.disconnect()
-        await self.capture.stop()
+        try:
+            await self.relay.stop()
+        finally:
+            try:
+                await self.disconnect()
+            finally:
+                await self.capture.stop()
 
     async def rotate(self):
         self.auth.rotate()
@@ -171,11 +184,14 @@ class Console:
         width, quality = (stream.width, stream.quality) if stream else (1280, 75)
         height = scaled_height(capture["width"], capture["height"], width) if capture["width"] else 0
         fps = round(stream.rate, 1) if stream and time.monotonic() - stream.last < 2 else 0
-        active = self.relay.owner is not None
+        owner = self.relay.owner
+        active = owner is not None and not owner.revoked
+        release_status = self.relay.release_status
         keys, buttons = self.relay.held
-        return dict(ok=True, version=1, capture=capture,
+        return dict(ok=True, version=1, capture=capture, modes=self.modes,
+                    release_status=release_status,
                     stream=dict(width=width, height=height, fps=fps, quality=quality),
-                    controller=dict(active=active, available=bool(self.relay.sink) and not self.relay.failed),
+                    controller=dict(active=active, available=release_status == "sent" and not self.relay.failed),
                     connections=dict(viewers=len(self.streams), controllers=int(active)),
                     held=dict(keys=keys, mouse_buttons=buttons), deadman_ms=self.relay.deadman_ms,
                     limits=LIMITS, errors=self.errors, session=self.relay.session.snapshot)
@@ -259,6 +275,15 @@ class Console:
                 await ws.close()
         return ws
 
+    async def send_state(self, ws, token, peer):
+        info = self.summary(token)
+        await send(ws, "state", controller=self.relay.owner is peer and not peer.revoked,
+                   release_status=info["release_status"], session=info["session"],
+                   capture_fps=info["capture"]["fps"], frame_age_ms=info["capture"]["frame_age_ms"],
+                   stream_fps=info["stream"]["fps"], held_keys=info["held"]["keys"],
+                   held_buttons=info["held"]["mouse_buttons"])
+        return info["session"]["seq"]
+
     async def conversation(self, ws, token, peer):
         budget = Budget()
         ready = controller = False
@@ -268,20 +293,24 @@ class Console:
             now = time.monotonic()
             if peer.revoked:
                 if peer.revoked == "deadman":
-                    await send(ws, "released", reason=peer.revoked)
+                    # Revocation precedes the device call. Wait for this peer's
+                    # write outcome, never a subsequent controller's release.
+                    if peer.release_status == "pending":
+                        await self.send_state(ws, token, peer)
+                        async with asyncio.timeout(1):
+                            while peer.release_status == "pending":
+                                await asyncio.sleep(.01)
+                    if peer.release_status == "sent":
+                        await send(ws, "released", reason=peer.revoked)
+                    else:
+                        await send(ws, "error", code="release_failed", message="Release unconfirmed")
                 elif peer.revoked == "fault":
                     await send(ws, "error", code="unavailable", message="Control unavailable")
                 break
             if now - last > (10 if ready else 4):
                 break
             if ready and (now >= next_state or self.relay.session.snapshot["seq"] != session_seq):
-                info = self.summary(token)
-                session_seq = info["session"]["seq"]
-                await send(ws, "state", controller=self.relay.owner is peer,
-                           session=info["session"],
-                           capture_fps=info["capture"]["fps"], frame_age_ms=info["capture"]["frame_age_ms"],
-                           stream_fps=info["stream"]["fps"], held_keys=info["held"]["keys"],
-                           held_buttons=info["held"]["mouse_buttons"])
+                session_seq = await self.send_state(ws, token, peer)
                 next_state = now + .5
             try:
                 msg = await ws.receive(timeout=.05)
@@ -307,6 +336,7 @@ class Console:
                 controller = await self.relay.call(peer, command) == "controller"
                 ready = True
                 await send(ws, "hello", version=1, ok=True, controller=controller,
+                           modes=self.modes, release_status=self.relay.release_status,
                            limits=LIMITS, deadman_ms=self.relay.deadman_ms,
                            session=self.relay.session.snapshot)
                 continue
@@ -316,7 +346,8 @@ class Console:
                 if peer.revoked:
                     continue
                 if kind == "session" and isinstance(result, dict):
-                    await send(ws, "session_ack", **result, session=self.relay.session.snapshot)
+                    await send(ws, "session_ack", **result, release_status=self.relay.release_status,
+                               session=self.relay.session.snapshot)
                     continue
                 if result == "session_active":
                     await send(ws, "error", code=result, message="Manual input unavailable")

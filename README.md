@@ -7,20 +7,30 @@ An authorized remote console. A capture host serves a view of a source display, 
 You only need a modern desktop browser, the current HTTPS address from the capture host operator and a pairing code. If the browser runs on the capture host, you can use the local HTTP address. Loopback addresses always refer to the machine running the browser.
 
 1. Open the address and enter the code in the form. Keep the code out of URLs, command history and recordings.
-2. Check **Connected**, your role and the moving image. The first authenticated connection to complete its handshake gets control. Other connections can watch.
+2. Check **Connected**, your role, the moving image and the capture, manual HID and engine modes. **Manual physical** allows real manual input even with a fake engine. Verify any **local** mode with the capture host operator. The first eligible authenticated handshake gets control. Other connections can watch.
 3. For manual control, choose **Absolute** or **Relative**, then **Enable input** or **Lock pointer**. For session control, leave manual input paused and choose **Start**. Only the controller can issue commands.
-4. **STOP** or **Esc** interrupts the session and releases keys and buttons. Confirm **All inputs released** and check the session state. If video freezes or release is uncertain, ask the capture host operator to shut down the service and check the bridge.
+4. **STOP** or **Esc** requests an interrupt and release of keys and buttons. Check **Last host release sent** and the session state separately. The host cannot confirm physical delivery. If video freezes or release is uncertain, ask the capture host operator to isolate the bridge.
 5. **Connection → Disconnect** gives up control. A viewer can then select **Reconnect**. **Sign out** ends the browser session.
 
 See [browser controls](web/README.md) and [security and safety limits](SECURITY.md). The source display seat requires no additional software.
 
 ## Control a session
 
-The session panel shows the current state, sequence number, command result and latest fault. **Start** requires fresh capture and a working HID sink. It clears manual input before starting. **Pause** keeps the session and its input reservation. **Resume** continues it. Select **Stop** and then **Confirm stop** within five seconds for a normal stop. Wait for **Stopped** before enabling manual input again.
+The session panel shows the current state, sequence number, command result and latest fault. **Start** requires fresh capture and a working HID sink. It clears manual input before starting. **Pause** keeps the session and its input reservation. **Resume** continues it.
 
-**Emergency release** interrupts any transition immediately, including a stalled start. The existing **STOP** button and **Esc** also interrupt active sessions without confirmation. Leaving the window or losing control stops a session. A fault blocks manual input and new starts. Check the capture host, then use **Emergency release** to confirm a safe stop. A failed HID sink requires a host restart after inspection.
+To switch to manual input, use the control for the current state.
 
-The CLI always uses the fake session engine. It exercises transitions without generating input. A host application can inject a trusted implementation of the [session-engine interface](docs/PROTOCOL.md#session-engine-interface) locally. The console contains no routine implementation or remote adapter loader.
+- **Paused** — **Take manual control** ends the session with a normal engine stop. Only the controller can request it.
+- **Running** — select **Stop** and then **Confirm stop** within five seconds, or use **Emergency release**.
+- **Stopping** — wait for **Stopped** and check the display. An accepted command can still fail. Select **Enable input** or **Lock pointer** to begin manual input. Takeover keeps the existing controller slot.
+
+**Emergency release** requests cancellation without waiting for a stalled engine transition. **STOP** and **Esc** also interrupt active sessions without confirmation. Leaving the window or losing control requests a stop. A fault blocks manual input and new starts. Check the capture host, then use **Emergency release** to retry. A failed HID sink requires a host restart after inspection. A blocked driver can delay any software release.
+
+## Integrate a capture host
+
+**The bundled CLI always uses `FakeEngine`**, including with physical capture or HID. It exercises session transitions without generating engine input. A trusted application outside this repository must supply its own local adapter through `Console(sink, source, engine=adapter)`. Keep one owner for capture and one writer for the HID bridge.
+
+See the [capture-host contract and acceptance checklist](docs/HOST_INTEGRATION.md) and [offline example](examples/local_host.py). After installing the demo dependencies, run `python -B -m examples.local_host` with the project interpreter. The example uses memory-only devices and opens no listener. Keep engine internals, local configuration, calibration and regions of interest, device paths and credentials private.
 
 ## Run a local demo
 
@@ -78,7 +88,7 @@ The server accepts only loopback binds. The default is `127.0.0.1:8788`. For a d
 
 ### Optional hardware
 
-UVC mode uses a free `/dev/video0` through OpenCV and V4L2. Check permissions and device ownership before opening it.
+UVC mode uses the default video device through OpenCV and V4L2. Check permissions and exclusive ownership before opening it.
 
 | Mode | Command |
 | --- | --- |
@@ -86,17 +96,13 @@ UVC mode uses a free `/dev/video0` through OpenCV and V4L2. Check permissions an
 | Capture with simulated input | `bash scripts/start.sh --uvc --fake-hid` |
 | Physical input after configuring both ports and the adapter | `bash scripts/start.sh --uvc --real-hid` |
 
-**Physical input requires an external, trusted HID v2 Python package.** The repository does not include this package or any device firmware. Set the source directory containing the package and, if needed, override the package and serial device names. The following placeholders illustrate the expected layout.
+**Physical input requires an external, trusted HID v2 Python package.** The repository does not include this package or any device firmware. Configure `HID_V2_SRC` locally. Check `HID_V2_PACKAGE`, `HID_V2_KEYBOARD` and `HID_V2_MOUSE` against the host installation. Keep actual paths in private host configuration.
 
 ```sh
-export HID_V2_SRC="$HOME/hid-bridge/src"
-export HID_V2_PACKAGE=hid_bridge
-export HID_V2_KEYBOARD=/dev/ttyHID-KBD
-export HID_V2_MOUSE=/dev/ttyHID-MOUSE
 .venv/bin/python -B -m unittest -v server.tests.test_devices.Devices.test_v2_serial_framing
 ```
 
-Only the source directory is mandatory when the illustrated defaults match your installation. The test uses memory-only ports. Check the [bridge interface](docs/PROTOCOL.md#physical-bridge-interface) and rerun the test after adapter changes. Physical startup opens both ports and sends neutral reports. Use it only with authorized exclusive access to the devices, a local operator and a way to disconnect the bridge. The source display seat receives only physical HID input.
+The test uses memory-only ports. Check the [bridge interface](docs/PROTOCOL.md#physical-bridge-interface) and rerun the test after adapter changes. Physical startup opens both ports and sends neutral reports. Use it only with authorized exclusive access to the devices, a local operator and a way to disconnect the bridge. The source display seat receives only physical HID input.
 
 ### Optional temporary HTTPS access
 
@@ -111,7 +117,7 @@ The supervisor trusts only local addresses and the exact host it receives at reg
 
 ## Roadmap
 
-M2 includes remote session control and exclusive input ownership. See the [roadmap](docs/ROADMAP.md) and [next steps](docs/NEXT_SESSION.md) for future work on manual takeover, observation and operations.
+M3 adds paused manual takeover and a capture-host integration example. See the [roadmap](docs/ROADMAP.md) and [next steps](docs/NEXT_SESSION.md) for local observation and operations work.
 
 ## Test and troubleshoot
 

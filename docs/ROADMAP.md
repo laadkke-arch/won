@@ -1,16 +1,11 @@
-# Roadmap — remote adjustment console
+# Roadmap — remote console
 
-This repository contains **only the remote console**: the capture-host web service, capture/control relays, browser client, scripts, tests and operating documentation. The capture host runs its local session/routine engine and physical I/O adapters; an operator laptop uses a browser; the source display seat receives only existing display/HID connections and no installed software or files.
-
-Keep the repository generic: use roles and interfaces (capture host, source display seat, operator browser, session engine, HID bridge). Do not add target names, task mechanics, private data, credentials, raw frames or local calibration settings.
+This repository supplies the remote console, capture and control relays, browser client, scripts, tests and operating documentation. A separate trusted capture host application supplies its local session engine and coordinates device ownership. The operator needs a browser. The source display seat uses existing display and HID connections.
 
 ## Current baseline
 
-- `server/`: aiohttp loopback service. Pairing-code authentication and HttpOnly session cookie; `/api/pair`, `/api/state`, `/api/logout`, `/stream.mjpg`, `/ws`; single controller/viewer roles; heartbeat/deadman release; synthetic capture and fake HID by default; optional Linux UVC capture and external HID v2 adapter via `HID_V2_*` settings.
-- `web/`: local static pairing page, live stream, absolute/relative pointer, keyboard/mouse/button/wheel controls, STOP/release-all, viewer isolation, quality presets.
-- `scripts/`: host setup/start/status/rotate/stop helpers, optional pinned Cloudflare Quick Tunnel launcher, local fake demo.
-- M2 adds controller-only session commands, state broadcasts, exclusive input ownership, an injectable adapter interface and a fake engine.
-- See [verification](../VERIFICATION.md) for server, Chromium and Node coverage. M2 was tested on Windows with fake devices. Linux and macOS need M2 verification. Physical capture, HID, external engines and public tunnels need separate supervision.
+- The loopback service defaults to synthetic capture and fake HID. Optional Linux modes support UVC and an external HID bridge. The bundled CLI always uses `FakeEngine`.
+- [Verification](../VERIFICATION.md) tracks server, Chromium and Node coverage. Check physical capture, HID, external engines and public tunnels separately under supervision.
 
 ## Milestones
 
@@ -20,27 +15,25 @@ Remote view + manual keyboard/mouse control + pairing + all-release/deadman safe
 ### M2 — Remote session control (done with fake engine)
 The controller can start, pause, resume, stop and emergency-release a capture-host session. Viewers can monitor the sequence and state. The [protocol](PROTOCOL.md#session-control) defines acknowledgements, ordering, transitions and release behavior. The relay excludes manual input until a confirmed stop and monitors capture, sink and engine health. Tests include engine timeout, crash, interrupted transitions, controller handover and browser operation. The CLI uses a fake engine.
 
-### M3 — Manual takeover and safety (future)
-- Evaluate explicit takeover policies beyond M2's exclusive input reservation. Never mix sources.
-- Review emergency permissions and strengthen independent verification of neutral input at the HID sink. Preserve viewer isolation.
-- Extend failure tests to concurrent takeover, reconnect and shutdown.
-- Structured local audit events without secrets; preserve single-controller and session-expiry rules.
+### M3 — Manual takeover and host integration (implemented with fakes)
+- The controller can end a paused session with `takeover`. A running session requires Stop or Emergency release for immediate manual handoff. Manual input remains blocked until a confirmed stop and final sink release.
+- Emergency retries clear the sink independently of engine completion. Tests cover stale IDs, viewer isolation, failed release, interrupted takeover, reconnect, shutdown and delayed output.
+- Startup requires a fresh stopped engine and a neutral sink. The UI separates host release status from engine state and shows capture, manual and engine modes. Capture adapters supply original acquisition metadata. Shutdown timeouts surface as errors.
+- The [host contract](HOST_INTEGRATION.md) and [offline example](../examples/local_host.py) show how a local application can share capture and use one HID writer. Real adapter integration and physical neutral-state checks remain local.
 
-### M4 — Observation bridge (future, capture host local)
-- Generic observer interface on the capture host for pluggable screen-region/countdown signals; concrete regions, templates and thresholds stay in ignored local configuration.
-- Feed sanitized triggers/state to the session engine and expose only health/readiness summaries through authenticated `/api/state`; never save or log frames.
-- Validate local observer config; allow reload only while stopped/paused; synthetic-image tests only in the repository.
+### M4 — Optional local observation health (future)
+- Keep observation and any signals to the engine inside the capture host application. Reuse the sole capture owner. Keep analysis code and configuration outside the console.
+- If needed, define a small read-only health interface for readiness, freshness and bounded fault codes. Test it with synthetic status values. Expose at most an authenticated summary. Give it no command or HID authority.
 
-### M5 — Operations and security hardening
-- Validated local configuration (environment/TOML/JSON) for device paths, ports, timeouts, HID adapter settings and session limits; no secrets committed.
-- Optional systemd user service templates, health/readiness checks, log rotation/redaction, clean stale-run cleanup and uninstall notes.
-- Pairing brute-force throttling/lockout, session TTL, rotation, strict same-origin/WebSocket origin checks, security headers and documented tunnel/VPN trust boundaries.
-- CI workflow on Ubuntu running fake-mode tests (and browser tests when available); dependency compatibility matrix; release tags/changelog; confirm repository license with the owner.
+### M5 — Operations and security hardening (future)
+- Validate console settings, readiness checks, safe restart and cleanup. Keep deployment values and service credentials private. Audit transitions and release failures with fixed event codes and bounded retention.
+- Regression-test existing pairing limits, expiry, rotation, origin checks and viewer isolation. Review proxy trust and recovery procedures.
+- Run fake-mode CI and browser checks across supported environments. Document dependency compatibility, release changes and license decisions.
 
 ### M6 — Optional polish
 - Reconnect UX, viewer-only sharing, improved relative-pointer/fullscreen behavior, stream aspect/quality presets, localized labels, metrics counters and operator-friendly troubleshooting.
 
-## Target layout
+## Repository layout
 
 ```text
 server/                 web service, capture relay, control relay, devices, auth, protocol
@@ -50,8 +43,10 @@ server/                 web service, capture relay, control relay, devices, auth
 web/                    pairing page, console UI, assets
 scripts/                setup/run/status/rotate/stop, tunnel launcher
 tests_browser/          browser E2E scripts and fixtures
+examples/local_host.py  offline host composition with one memory-only writer
 docs/
   PROTOCOL.md           API, WebSocket and bridge interfaces
+  HOST_INTEGRATION.md   local adapter contracts and handoff checklist
   ROADMAP.md            this plan
   NEXT_SESSION.md       next development steps
 SECURITY.md             trust boundaries and safety limits
@@ -60,14 +55,12 @@ VERIFICATION.md         test setup and tested scope
 
 ## Non-goals and boundaries
 
-- No software, files or services on the source display seat; only the existing physical HID path.
-- The operator laptop needs only a browser; no installation is required for remote operation.
-- Do not move session-engine logic, target configuration or local calibration data into this repository.
-- Fake devices are the default for tests; physical capture/HID and public tunnels require separate supervised verification.
+- Keep session-engine logic, application-specific configuration, local calibration, regions of interest and real device paths outside this repository.
+- Use synthetic capture and memory-only input in routine tests.
 - Do not commit binaries, virtual environments, runtime directories, browser runtimes, frames, pairing codes, credentials or private host details.
 
 ## Suggested next-session start
 
 1. Clone `https://github.com/laadkke-arch/won` and read `README.md`, `SECURITY.md`, `docs/PROTOCOL.md` and this file.
 2. Run the fake-device server tests (`.venv/bin/python -B -m unittest discover -v -s server/tests`) and, where available, browser checks.
-3. Review [the next steps](NEXT_SESSION.md) before M3. Keep M4 observation and M5 operations work separate.
+3. Review [the next steps](NEXT_SESSION.md) and [handoff checklist](HOST_INTEGRATION.md#handoff-checklist) before integrating a local adapter.

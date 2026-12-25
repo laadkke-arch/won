@@ -256,7 +256,7 @@ async def releases(page, wire):
             await page.click("#retry")
             await ready(page)
         else:
-            await page.wait_for_selector('#notice:has-text("All inputs released")')
+            await page.wait_for_selector('#notice:has-text("Host sent release")')
         assert "active" not in await page.locator("#surface").evaluate("s => Array.from(s.classList)")
     passed("release and clear held inputs on STOP, Escape, blur, hidden page and pagehide")
 
@@ -324,7 +324,7 @@ async def handoff(page, other, host):
     await other.keyboard.press("Enter")
     await other.keyboard.press("KeyA")
     await other.mouse.wheel(0, 100)
-    await other.click("#stop")
+    assert await other.is_disabled("#stop")
     await other.wait_for_timeout(250)
     assert all(m["type"] in {"hello", "heartbeat", "ping"} for m in observer.sent)
     await page.click("#help")

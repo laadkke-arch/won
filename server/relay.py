@@ -17,6 +17,7 @@ log = logging.getLogger("adjust")
 @dataclass(eq=False)
 class Peer:
     revoked: str | None = None
+    release_status: str = "unknown"
     last_ack: dict | None = None
 
 
@@ -26,6 +27,7 @@ class Relay:
         self.deadman_ms = deadman_ms
         self.owner = None
         self.held = (0, 0)
+        self.release_status = "unknown"
         self.failed = False
         self.keys, self.buttons = set(), set()
         self.session = Session(engine if engine is not None else FakeEngine(),
@@ -37,11 +39,23 @@ class Relay:
         self._gate = threading.Lock()
         self._ready = Future()
         self._stopping = threading.Event()
+        self._shutdown_failed = False
         self._last = 0
 
     async def start(self):
         self._thread.start()
-        await asyncio.wrap_future(self._ready)
+        try:
+            await asyncio.wait_for(asyncio.wrap_future(self._ready), 1)
+        except TimeoutError:
+            self._fail_closed()
+            raise RuntimeError("relay startup timed out") from None
+
+    def _fail_closed(self):
+        self.failed = True
+        self._stopping.set()
+        peer = self.owner
+        if peer:
+            peer.revoked = "fault"
 
     async def call(self, peer, command):
         # Admission and failure teardown must agree on which futures to resolve.
@@ -56,50 +70,73 @@ class Relay:
                 self._stopping.set()
                 return "unavailable"
         future = asyncio.wrap_future(result)
-        if command[0] == "detach":
-            return await asyncio.shield(future)
-        return await future
+        try:
+            async with asyncio.timeout(1):
+                if command[0] == "detach":
+                    return await asyncio.shield(future)
+                return await future
+        except TimeoutError:
+            self._fail_closed()
+            return "unavailable"
 
     async def stop(self):
         self._stopping.set()
         if self._thread.is_alive():
             await asyncio.to_thread(self._thread.join, 1)
         if self._thread.is_alive():
+            self._fail_closed()
             log.error("relay_stop_timeout")
+            raise RuntimeError("relay shutdown unconfirmed")
+        if self._shutdown_failed:
+            raise RuntimeError("relay cleanup failed")
 
     def _clear(self, revoke=None):
-        if revoke and self.owner:
-            self.owner.revoked = revoke
+        peer = self.owner if revoke else None
+        if peer:
+            peer.release_status = "pending"
+            peer.revoked = revoke
             self.owner = None
         try:
-            self.session.abort("hid_fault" if revoke == "fault" else None)
+            self.session.interrupt_and_release("hid_fault" if revoke == "fault" else None)
         finally:
-            self._release()
+            if peer:
+                peer.release_status = self.release_status
         log.info("released_%s", revoke or "request")
 
     def _release(self):
+        if self.sink:
+            failed = self.release_status == "failed"
+            self.release_status = "pending"
+            try:
+                self.sink.release()
+            except Exception:
+                self.release_status = "failed"
+                raise
+            self.release_status = "failed" if failed else "sent"
         self.keys.clear()
         self.buttons.clear()
         self.held = (0, 0)
-        if self.sink:
-            self.sink.release()
 
     def _session_command(self, peer, command, command_id, now):
         previous = peer.last_ack
-        if previous and command_id == previous["id"] and command == previous["command"]:
+        retry = previous and command_id == previous["id"] and command == previous["command"]
+        joined = self.session.interrupt is not None
+        if retry:
             if command != "emergency_release":
                 return previous
             # An emergency retry must also clear any newly held manual input.
             if self.session.snapshot["state"] != "fault":
                 self._release()
-                return previous
+                return {**previous, "joined": joined}
         if previous and command_id <= previous["id"] and command != "emergency_release":
             reason = "id_conflict" if command_id == previous["id"] else "out_of_order"
         else:
             reason = self.session.request(command, now)
         ack = dict(id=command_id, command=command, ok=reason is None, reason=reason,
                    seq=self.session.snapshot["seq"], at_ms=time.time_ns() // 1_000_000)
-        if not previous or command_id > previous["id"]:
+        if command == "emergency_release":
+            ack["joined"] = joined
+        if not previous or command_id > previous["id"] or retry:
             peer.last_ack = ack
         return ack
 
@@ -148,6 +185,10 @@ class Relay:
         try:
             if self.sink:
                 self.sink.open()
+                self.session.verify_stopped()
+                self._release()
+            if self._stopping.is_set():
+                return
             self._ready.set_result(None)
             previous = time.monotonic()
             while not self._stopping.is_set():
@@ -165,6 +206,12 @@ class Relay:
                 if self._stopping.is_set():
                     break
                 self.session.tick(now)
+                # A final release can block while a queued manual edge waits.
+                # Recheck authority before dispatching that edge.
+                if self._stopping.is_set():
+                    break
+                if self.owner and time.monotonic() - previous >= .110:
+                    self._clear("deadman")
                 if pending and pending.set_running_or_notify_cancel():
                     pending.set_result(self._command(peer, command, now))
                 pending = None
@@ -182,15 +229,22 @@ class Relay:
             with self._gate:
                 self._stopping.set()
             if self.sink:
+                shutting_down = not self.failed
                 try:
                     self._clear("fault" if self.failed else "shutdown")
+                    self.session.shutdown(self.failed)
+                    if shutting_down and self.session.snapshot["last_error"] in (
+                            "release_timeout", "release_failed"):
+                        self._shutdown_failed = True
                 except Exception:
+                    self._shutdown_failed = shutting_down
                     self.failed = True
                     log.error("release_failed")
-                self.session.shutdown(self.failed)
+                    self.session.shutdown(True)
                 try:
                     self.sink.close()
                 except Exception:
+                    self._shutdown_failed = True
                     log.error("close_failed")
             while True:
                 if pending and (pending.running() or

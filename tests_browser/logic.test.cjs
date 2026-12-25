@@ -2,7 +2,32 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {framePoint, retryDelay, presets, browserShortcut, wheelNotches} = require("../web/app.js");
+const {framePoint, retryDelay, presets, browserShortcut, wheelNotches, inputPolicy, releaseLabel} = require("../web/app.js");
+
+test("only a completed host write permits manual input or takeover on a reporting host", () => {
+  for (const status of ["pending", "failed", "unknown", "invalid"]) {
+    assert.equal(inputPolicy({state: "stopped"}, true, false, status).manual, false);
+    assert.equal(inputPolicy({state: "paused"}, true, false, status).takeover, false);
+    assert.doesNotMatch(releaseLabel(status), /sent|released/);
+  }
+  assert.equal(releaseLabel("sent"), "Last host release sent");
+  assert.equal(inputPolicy({state: "stopped"}, true, false, "sent").manual, true);
+  assert.equal(inputPolicy({state: "stopping"}, true, false, "sent").manual, false);
+});
+
+test("takeover ends a stable pause and never enables manual input in a session", () => {
+  for (const state of ["idle", "starting", "running", "paused", "stopping", "stopped", "fault"]) {
+    const session = {state, pending: null};
+    assert.deepEqual(inputPolicy(session, true, false), {
+      manual: ["idle", "stopped"].includes(state), takeover: state === "paused"
+    });
+    for (const policy of [inputPolicy(session, false, false), inputPolicy(session, true, true),
+      inputPolicy({...session, pending: "takeover"}, true, false)]) {
+      assert.deepEqual(policy, {manual: false, takeover: false});
+    }
+  }
+  assert.deepEqual(inputPolicy(null, true, false), {manual: true, takeover: false});
+});
 
 const rect = {width: 800, height: 600, left: 12, top: 20};
 const point = (x, y, width, height, drag = false) =>

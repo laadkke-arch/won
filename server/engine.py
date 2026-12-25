@@ -6,14 +6,17 @@ import threading
 import time
 from typing import Protocol
 
+TIMEOUT = .5
+
 
 @dataclass(frozen=True)
 class EngineStatus:
     state: str
     heartbeat: float  # time.monotonic() of the last live response
 
-    def fresh(self, timeout):
+    def fresh(self, timeout, *, since=0):
         return (type(self.heartbeat) in (int, float)
+                and self.heartbeat >= since
                 and 0 <= time.monotonic() - self.heartbeat < timeout)
 
 
@@ -100,6 +103,7 @@ class EngineRun:
         try:
             while not self.cancelled.is_set():
                 if command:
+                    issued = time.monotonic()
                     getattr(self.engine, command)()
                     expected = {"start": "running", "pause": "paused",
                                 "resume": "running", "stop": "stopped"}[command]
@@ -111,6 +115,9 @@ class EngineRun:
                     return
                 if status.state != expected:
                     self.error = "engine_exit"
+                    return
+                if not status.fresh(TIMEOUT, since=issued):
+                    self.error = "engine_timeout"
                     return
                 self.report = status
                 if expected == "stopped":

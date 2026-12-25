@@ -30,7 +30,9 @@ async def sessions(first, viewer, host, sink):
         await first.click("#session-" + name)
 
     await state("idle")
-    assert await viewer.locator(".session-controls button:disabled").count() == 5
+    assert await viewer.locator(".session-controls button:disabled").count() == 6
+    assert await viewer.is_disabled("#stop")
+    assert await first.inner_text("#host-modes") == "Capture synthetic · Manual fake · Engine fake"
     with patch.object(host.relay.session, "capture_ready", return_value=False):
         await click("start")
         await first.wait_for_selector('#session-note:has-text("Start rejected")')
@@ -41,6 +43,7 @@ async def sessions(first, viewer, host, sink):
     assert sink.releases > before
     assert await first.inner_text("#session-note") == "Start accepted."
     assert await first.is_disabled("#arm") and await first.is_disabled("#session-start")
+    assert await first.is_disabled("#session-takeover")
     assert await first.is_disabled("#session-resume") and await first.is_enabled("#session-pause")
     await first.focus("#surface")
     await first.keyboard.press("Enter")
@@ -62,6 +65,22 @@ async def sessions(first, viewer, host, sink):
     assert await first.is_enabled("#arm")
     print("PASS session rejection, role isolation, start, pause, resume and confirmed stop")
 
+    await click("start")
+    await state("running")
+    await click("pause")
+    await state("paused")
+    assert await first.is_enabled("#session-takeover") and await viewer.is_disabled("#session-takeover")
+    before = sink.releases
+    await click("takeover")
+    await state("stopped")
+    assert await first.inner_text("#session-note") == "Manual takeover accepted."
+    assert await first.is_enabled("#arm") and await first.is_disabled("#session-takeover")
+    assert await first.inner_text("#input-state") == "Input paused"
+    assert host.relay.session.engine.calls[-1] == "stop" and sink.releases > before
+    await first.keyboard.press("a")
+    assert sink.edges == 0
+    print("PASS paused takeover ends the session and requires explicit manual enablement")
+
     for action in ("session-emergency", "stop"):
         await click("start")
         await state("running")
@@ -74,6 +93,7 @@ async def sessions(first, viewer, host, sink):
     await state("running")
     host.relay.session.engine.crash()
     await state("fault")
+    assert await first.is_disabled("#session-takeover")
     assert await first.is_disabled("#arm") and await first.is_disabled("#session-start")
     assert await viewer.is_disabled("#session-emergency")
     assert "unexpectedly" in await first.inner_text("#session-error")
@@ -185,7 +205,8 @@ async def run():
                 await until(lambda: sink.keys == {"LEFT"})
                 await viewer.locator("#stop").click()
                 await until(lambda: not sink.keys)
-                await viewer.wait_for_function("() => document.querySelector('#notice').textContent === 'All inputs released.'")
+                await viewer.wait_for_selector('#notice:has-text("Host sent release")')
+                assert await viewer.inner_text("#release-state") == "Last host release sent"
                 await viewer.locator("#help").click()
                 await viewer.locator("#logout").click()
                 await viewer.wait_for_selector("#pair")

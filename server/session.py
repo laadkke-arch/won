@@ -2,14 +2,14 @@
 import threading
 import time
 
-from .engine import EngineRun, SessionEngine
+from .engine import TIMEOUT, EngineRun, EngineStatus, SessionEngine
 
-TIMEOUT = .5
 TRANSITIONS = {
     "start": (("idle", "stopped"), "starting", "running"),
     "pause": (("running",), "running", "paused"),
     "resume": (("paused",), "paused", "running"),
     "stop": (("running", "paused"), "stopping", "stopped"),
+    "takeover": (("paused",), "stopping", "stopped"),
 }
 COMMANDS = (*TRANSITIONS, "emergency_release")
 
@@ -32,18 +32,34 @@ class Session:
                              seq=self.snapshot.get("seq", -1) + 1,
                              updated_ms=time.time_ns() // 1_000_000)
 
+    def verify_stopped(self):
+        """Do not give an unknown or already running adapter manual access."""
+        started = time.monotonic()
+        try:
+            report = self.engine.status()
+            if (not isinstance(report, EngineStatus) or report.state != "stopped"
+                    or not report.fresh(TIMEOUT, since=started)
+                    or time.monotonic() - started >= TIMEOUT):
+                raise RuntimeError("unconfirmed startup")
+        except Exception:
+            self.interrupt_and_release("engine_fault", force=True)
+            raise
+
     @property
     def manual_allowed(self):
-        return self.snapshot["state"] in ("idle", "stopped")
+        return self.snapshot["state"] in ("idle", "stopped") and not self.snapshot["pending"]
 
     def request(self, command, now):
         """Return an admission error or None. Completion is reported in state."""
         if command == "emergency_release":
-            self.abort(force=True)
-            self.release()
+            self.interrupt_and_release(force=True)
             return None
         allowed, interim, _ = TRANSITIONS[command]
-        if self.snapshot["pending"] or self.snapshot["state"] not in allowed:
+        if self.snapshot["pending"]:
+            return "invalid_transition"
+        if command == "takeover" and self.snapshot["state"] == "running":
+            return "takeover_requires_pause"
+        if self.snapshot["state"] not in allowed:
             return "invalid_transition"
         if command == "start" and not self.capture_ready():
             return "capture_unavailable"
@@ -54,11 +70,18 @@ class Session:
         if command == "start":
             self.run = EngineRun(self.engine)
         else:
-            self.run.commands.put(command)
+            # Takeover is a console policy. Existing adapters only need stop().
+            self.run.commands.put("stop" if command == "takeover" else command)
         return None
 
-    def abort(self, error=None, *, force=False):
-        """Block manual input immediately. The caller releases HID independently."""
+    def interrupt_and_release(self, error=None, *, force=False):
+        """Always clear the sink, even if an interrupt is pending or fails."""
+        try:
+            self._abort(error, force=force)
+        finally:
+            self.release()
+
+    def _abort(self, error, *, force):
         if self.interrupt:
             if error:
                 self._publish("stopping", "emergency_release", error)
@@ -74,27 +97,28 @@ class Session:
         self._publish("stopping", "emergency_release", error)
         self.deadline = time.monotonic() + TIMEOUT
         self.released = False
-        self.interrupt = threading.Thread(target=self._interrupt, daemon=True,
-                                          name="session-release")
-        self.interrupt.start()
+        worker = threading.Thread(target=self._interrupt, daemon=True, name="session-release")
+        worker.start()
+        self.interrupt = worker
 
     def _interrupt(self):
         try:
+            issued = time.monotonic()
             self.engine.emergency_release()
             if self.run:
                 # Never readmit input over a late start or resume.
                 self.run.thread.join()
             status = self.engine.status()
             if status.state != "stopped":
+                issued = time.monotonic()
                 self.engine.emergency_release()
                 status = self.engine.status()
-            self.released = status.state == "stopped" and status.fresh(TIMEOUT)
+            self.released = (isinstance(status, EngineStatus) and status.state == "stopped"
+                             and status.fresh(TIMEOUT, since=issued))
         except Exception:
             self.released = False
-
-    def _fault(self, reason):
-        self.abort(reason)
-        self.release()
+        finally:
+            self.finished_at = time.monotonic()
 
     def tick(self, now):
         if self.interrupt:
@@ -108,39 +132,38 @@ class Session:
             if self.released:
                 self.run = None
             error = self.snapshot["last_error"] if self.released else "release_failed"
+            if self.finished_at >= self.deadline:
+                error = "release_timeout"
             self.release()
             self._publish("fault" if error else "stopped", error=error)
             return
         if not self.run or self.snapshot["state"] == "fault":
             return
         if not self.capture_ready():
-            return self._fault("capture_unavailable")
+            return self.interrupt_and_release("capture_unavailable")
         alive = self.run.thread.is_alive()
         if self.run.error:
-            return self._fault(self.run.error)
+            return self.interrupt_and_release(self.run.error)
         pending = self.snapshot["pending"]
         report = self.run.report
         if (pending and now >= self.deadline) or (report and not report.fresh(TIMEOUT)):
-            return self._fault("engine_timeout")
+            return self.interrupt_and_release("engine_timeout")
         if report and pending and report.state == TRANSITIONS[pending][2]:
             if report.state == "stopped":
+                if alive:
+                    return
                 self.run = None
+            if report.state in ("paused", "stopped"):
                 self.release()
             self._publish(report.state)
         elif not alive:
-            self._fault("engine_exit")
+            self.interrupt_and_release("engine_exit")
 
     def shutdown(self, failed):
         if self.interrupt:
             self.interrupt.join(TIMEOUT)
-            if self.interrupt.is_alive():
-                self._publish("fault", error="release_timeout")
-                return
-            if not self.released:
-                self._publish("fault", error="release_failed")
-                return
-            self.run = self.interrupt = None
-            error = self.snapshot["last_error"]
-            self._publish("fault" if error else "stopped", error=error)
         if failed:
             self._publish("fault", error="hid_fault")
+        elif self.interrupt:
+            # Apply the same deadline and final neutral report as a live stop.
+            self.tick(time.monotonic())

@@ -7,14 +7,17 @@ Use a trusted computer with a current desktop browser, JavaScript, first-party c
 1. Open the HTTPS address provided by the capture host operator, or the loopback URL for a local demo. Use the address on its own. Enter the current pairing code in the form and select **Pair and connect**. Do not put the code in a link or save it in a password manager.
 2. Check **Connected**, **Controller** and the moving source display. A **Read-only** tab can watch. The first connected controller keeps its place even while input is paused.
 3. Choose a pointer mode and a quality preset. Select **Enable input** in absolute mode or **Lock pointer** in relative mode. The mint outline and **Input live** indicate that the display has keyboard focus. Keyboard users can tab to the paused display and press Enter.
-4. Use **STOP** or press **Esc** to release all held keys and buttons. The pointer unlocks and this tab pauses. **All inputs released** appears after the host confirms. If confirmation fails, input stays paused and the connection resets. Verify the source display and link before resuming.
+4. As controller, use **STOP** or press **Esc** to request release of held keys and buttons. The pointer unlocks and this tab pauses. **Last host release sent** records a completed host write. Wait for **Stopped** if a session was active. A pending, failed or unknown release requires checking the host before resuming. Verify the source display and link independently.
 5. Open **Connection** to **Disconnect** and give up the controller slot, or **Sign out** to end the browser session. Disconnect keeps the browser paired. Signing out clears the view in other tabs on this origin in browsers supporting BroadcastChannel. At the end of a session, sign out and ask the capture host operator to stop the service.
 
 ## Controls
 
-The **Session** panel shows the latest host state and its sequence number. A read-only tab sees updates but cannot send commands. Start with manual input paused and fresh video. The console uses a fake engine by default, so a running session produces no input. The source display seat needs no software.
+The **Session** panel shows the latest host state and its sequence number. A read-only tab sees updates but cannot send commands. Start with manual input paused and fresh video. The bundled CLI always uses a fake engine that produces no input. A separate trusted capture host application can supply a local engine. The source display seat needs no software.
+
+Check the three modes separately. **Manual physical** means browser input reaches the configured bridge even if the engine is fake. **Local** means a host-supplied component. Ask the capture host operator what it controls before enabling input.
 
 - **Start**, **Pause** and **Resume** request a transition. Check the resulting state after the host accepts the command. Manual input, including pointer mode changes, stays disabled through pause.
+- **Take manual control** is available only to the controller after Pause completes. It ends the paused session. Wait for **Stopped**, then choose **Enable input** or **Lock pointer**. This action keeps the controller slot and never automatically enables input. While running, use **Stop** or **Emergency release** first.
 - **Stop** changes to **Confirm stop** for five seconds. Select it again to end the session and release input. The confirmation leaves heartbeats running.
 - **Emergency release**, **STOP** and **Esc** interrupt a session without confirmation. Changing tabs or leaving the window also requests an immediate release. Wait for **Stopped** and explicitly re-enable manual input if needed.
 - A fault keeps input disabled. Check the reason and have the capture host operator verify the devices and session engine. **Emergency release** can clear the fault after a confirmed stop. If the host cannot confirm release, keep input off and contact the operator.

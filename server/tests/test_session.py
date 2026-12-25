@@ -62,11 +62,11 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
 
     async def test_transition_matrix_and_sequence(self):
         for state, invalid, valid, result in (
-            ("idle", ("pause", "resume", "stop"), "start", "running"),
+            ("idle", ("pause", "resume", "stop", "takeover"), "start", "running"),
             ("running", ("start", "resume"), "pause", "paused"),
             ("paused", ("start", "pause"), "resume", "running"),
             ("running", ("start", "resume"), "stop", "stopped"),
-            ("stopped", ("pause", "resume", "stop"), "start", "running"),
+            ("stopped", ("pause", "resume", "stop", "takeover"), "start", "running"),
             ("running", (), "pause", "paused"),
             ("paused", (), "stop", "stopped"),
         ):
@@ -100,7 +100,7 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
             await self.request(stalled)
             await until(lambda: self.engine.hang is None)
             self.assertEqual(self.state["state"], state)
-            for name in ("start", "pause", "resume", "stop"):
+            for name in ("start", "pause", "resume", "stop", "takeover"):
                 await self.request(name, "invalid_transition")
             self.assertEqual(await self.relay.call(self.peer, ("wheel", 1)), "session_active")
             before = self.sink.releases
@@ -109,6 +109,95 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
             await self.wait("stopped")
             self.assertEqual(self.engine.state, "stopped")
             self.assertEqual(self.engine.calls[-1], "emergency_release")
+
+    async def paused(self):
+        await self.start()
+        await self.request("pause")
+        await self.wait("paused")
+
+    async def test_takeover_requires_final_neutral_report(self):
+        await self.paused()
+        original = self.sink.release
+        reports = []
+
+        def fail_final_release():
+            reports.append((self.engine.state, self.state["state"], self.relay.session.manual_allowed))
+            if self.engine.state == "stopped":
+                raise OSError
+            original()
+
+        with patch.object(self.sink, "release", side_effect=fail_final_release):
+            await self.request("takeover")
+            await until(lambda: self.sink.closed)
+        self.assertEqual(reports[:2], [("paused", "paused", False), ("stopped", "stopping", False)])
+        self.assertEqual(self.state["last_error"], "hid_fault")
+        self.assertTrue(self.relay.failed)
+        self.assertEqual(await self.relay.call(self.peer, ("wheel", 1)), "unavailable")
+
+    async def test_takeover_stop_failure_latches_fault(self):
+        await self.paused()
+        self.engine.fail = "stop"
+        await self.request("takeover")
+        await self.wait("fault")
+        self.assertEqual(self.state["last_error"], "engine_fault")
+        self.assertEqual(self.engine.calls[-1], "emergency_release")
+        await self.request("takeover", "invalid_transition")
+        self.assertEqual(await self.relay.call(self.peer, ("key", "A", True)), "session_active")
+
+    async def test_capture_loss_and_shutdown_interrupt_pending_takeover(self):
+        for cause in ("capture", "shutdown"):
+            await self.paused()
+            self.engine.hang = "stop"
+            await self.request("takeover")
+            await until(lambda: self.engine.hang is None)
+            run = self.relay.session.run
+            before = self.sink.releases
+            if cause == "capture":
+                self.healthy = False
+                await self.wait("fault")
+                self.assertEqual(self.state["last_error"], "capture_unavailable")
+                self.healthy = True
+                await self.request("emergency_release")
+                await self.wait("stopped")
+            else:
+                await self.relay.stop()
+                self.assertTrue(self.sink.closed)
+                self.assertEqual(self.state["state"], "stopped")
+            self.assertEqual(self.engine.state, "stopped")
+            self.assertFalse(run.thread.is_alive())
+            self.assertGreaterEqual(self.sink.releases - before, 2)
+
+    async def test_repeated_release_during_blocked_interrupt_always_clears_sink(self):
+        await self.paused()
+        self.engine.hang = "stop"
+        await self.request("takeover")
+        await until(lambda: self.engine.hang is None)
+        finish = threading.Event()
+        emergency = self.engine.emergency_release
+
+        def delayed_emergency():
+            finish.wait(2)
+            emergency()
+
+        with patch.object(self.engine, "emergency_release", side_effect=delayed_emergency) as release:
+            try:
+                for command in (("release_all",), ("release_all",),
+                                ("session", "emergency_release", self.number),
+                                ("session", "emergency_release", 1)):
+                    before = self.sink.releases
+                    result = await self.relay.call(self.peer, command)
+                    if command[0] == "session":
+                        self.assertTrue(result["ok"] and result["joined"])
+                    else:
+                        self.assertEqual(result, "ok")
+                    self.assertEqual(self.sink.releases, before + 1)
+                    self.assertFalse(self.relay.session.manual_allowed)
+                await until(lambda: release.call_count == 1)
+            finally:
+                finish.set()
+            await self.wait("stopped")
+            release.assert_called_once_with()
+        self.assertEqual(self.engine.state, "stopped")
 
     async def test_engine_faults_release_and_latch_until_emergency(self):
         for kind, reason in (("crash", "engine_exit"), ("timeout", "engine_timeout"),
@@ -147,8 +236,11 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.state["last_error"], "release_failed")
         self.assertFalse(self.relay.session.manual_allowed)
         self.engine.fail = None
-        await self.request("emergency_release")
+        retry = ("session", "emergency_release", self.number)
+        accepted = await self.relay.call(self.peer, retry)
+        self.assertFalse(accepted["joined"])
         await self.wait("stopped")
+        self.assertEqual(await self.relay.call(self.peer, retry), accepted)
         self.assertEqual(self.engine.state, "stopped")
 
     async def test_start_timeout_without_a_first_heartbeat(self):
@@ -338,6 +430,103 @@ class SessionSite(ConsoleCase):
         await self.wait("stopped")
         self.assertEqual(self.engine.state, "stopped")
         await self.hold(ws)
+
+    async def test_takeover_ack_order_viewers_and_manual_exclusion(self):
+        ws = await self.controller()
+        viewer = await self.connect(False)
+        await self.command(ws, "start", 1)
+        await self.wait("running")
+        await self.command(ws, "takeover", 2, "takeover_requires_pause")
+        self.assertEqual(self.engine.state, "running")
+        await self.command(ws, "pause", 3)
+        await self.wait("paused")
+        await self.command(viewer, "takeover", 1, "read_only")
+        await self.command(ws, "takeover", 2, "out_of_order")
+        await self.command(ws, "takeover", 3, "id_conflict")
+        before = self.sink.releases
+        finish = threading.Event()
+        stop = self.engine.stop
+
+        def delayed_stop():
+            finish.wait(2)
+            stop()
+
+        with patch.object(self.engine, "stop", side_effect=delayed_stop):
+            try:
+                ack = await self.command(ws, "takeover", 4)
+                self.assertEqual(ack["session"]["state"], "stopping")
+                self.assertEqual(ack["session"]["pending"], "takeover")
+                self.assertEqual(await self.command(ws, "takeover", 4), ack)
+                await self.command(ws, "resume", 4, "id_conflict")
+                await self.command(ws, "resume", 5, "invalid_transition")
+                await self.command(ws, "takeover", 6, "invalid_transition")
+                for event in (DOWN, BUTTON, dict(type="wheel", delta=1),
+                              dict(type="mouse_move", mode="rel", dx=1, dy=1),
+                              dict(type="mouse_move", mode="abs", x=.5, y=.5)):
+                    await ws.send_json(event)
+                    self.assertEqual((await receive(ws, "error"))["code"], "session_active")
+                self.assertEqual((self.sink.edges, self.sink.scroll, self.sink.position,
+                                  self.sink.travel), (0, 0, None, (0, 0)))
+            finally:
+                finish.set()
+            await self.wait("stopped")
+        self.assertEqual(self.sink.releases, before + 2)
+        self.assertEqual(list(self.engine.calls), ["start", "pause", "stop"])
+        self.assertIsNone(self.session.snapshot["pending"])
+        self.assertEqual(self.session.snapshot["seq"], ack["seq"] + 1)
+        await self.hold(ws)
+        for _ in range(2):
+            await ws.send_json({"type": "release_all"})
+            await receive(ws, "released")
+            self.assertFalse(self.sink.keys or self.sink.buttons)
+        self.assertEqual(self.engine.calls.count("stop"), 1)
+
+    async def test_emergency_with_conflicting_and_stale_ids_retries_from_fault(self):
+        ws = await self.controller()
+        await self.command(ws, "start", 10)
+        await self.wait("running")
+        self.engine.fail = "emergency_release"
+        await self.command(ws, "emergency_release", 10)
+        await self.wait("fault")
+        self.assertEqual(self.session.snapshot["last_error"], "release_failed")
+        await self.command(ws, "takeover", 10, "id_conflict")
+        self.engine.fail = None
+        await self.command(ws, "emergency_release", 1)
+        await self.wait("stopped")
+        await self.command(ws, "start", 9, "out_of_order")
+        await self.hold(ws)
+        await self.command(ws, "emergency_release", 10)
+        await self.wait("stopped")
+        self.assertFalse(self.sink.keys or self.sink.buttons)
+        self.assertEqual(self.engine.calls.count("emergency_release"), 3)
+
+    async def test_disconnect_during_takeover_blocks_new_controller_until_quiescent(self):
+        ws = await self.controller()
+        await self.command(ws, "start", 1)
+        await self.wait("running")
+        await self.command(ws, "pause", 2)
+        await self.wait("paused")
+        entered, finish = threading.Event(), threading.Event()
+
+        def delayed_stop():
+            entered.set()
+            finish.wait(2)
+
+        with patch.object(self.engine, "stop", side_effect=delayed_stop):
+            try:
+                await self.command(ws, "takeover", 3)
+                await until(entered.is_set)
+                await ws.close()
+                await until(lambda: self.engine.state == "stopped")
+                second = await self.connect()
+                await self.command(second, "takeover", 1, "invalid_transition")
+                await second.send_json(DOWN)
+                self.assertEqual((await receive(second, "error"))["code"], "session_active")
+                self.assertFalse(self.sink.keys)
+            finally:
+                finish.set()
+            await self.wait("stopped")
+        await self.hold(second)
 
     async def test_capture_error_or_stale_while_paused(self):
         ws = await self.controller()

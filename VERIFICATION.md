@@ -7,17 +7,21 @@ Use a fresh project environment as described in the [README](README.md). From th
 ```sh
 python -m pip check
 python -B -m unittest discover -v -s server/tests
+python -B -m examples.local_host
+node --test tests_browser/logic.test.cjs
 python -m server --help
 python -m server start --fake-capture --fake-hid --port 0
 ```
 
 Open the printed local URL, pair and check that the synthetic counter changes. Enable input, hold a key and check the count. Select STOP and verify release. Connect a second browser to check the read-only role. Disconnect the controller and reconnect the viewer to take over. End the demo with Ctrl+C. The server should remove the connection file and close the listening socket.
 
-With the fake engine and manual input paused, choose **Start**, **Pause** and **Resume**. Check that the controller and viewer display the same state and increasing sequence. Manual input must remain disabled in both running and paused states. Select **Stop** twice, then start again and select **Emergency release** once. Check **Stopped** and zero holds. A viewer should see disabled commands throughout.
+With the fake engine and manual input paused, choose **Start**, **Pause** and **Resume**. Check that the controller and viewer display the same state and increasing sequence. Manual input must remain disabled in both running and paused states. Select **Stop** twice, then start again and select **Emergency release** once. Check **Stopped** and the host release outcome separately. A viewer should see disabled commands throughout.
 
-Run `python -B -m unittest -v server.tests.test_session` to isolate session tests. These cover command order and retries, strict decoding, authorization, state snapshots, manual arbitration, stale and failed capture, unavailable and failed sinks, deadman expiry, handover, late completions, engine faults and shutdown. The fake engine uses memory-only status and fault injection. The tests never start an external engine.
+For takeover, check **Capture synthetic · Manual fake · Engine fake**. Start and verify **Take manual control** is disabled. Pause, then choose **Take manual control** as controller. Wait for **Stopped** and **Last host release sent**. Check **Input paused** and explicitly enable input. Verify that the viewer never gains control. The offline example exercises host startup and cleanup without binding a port.
 
-The automated suite uses ephemeral loopback sites, mock capture failures, synthetic frames, a fake sink and a local tunnel stand-in. Intentional failure cases log `capture_unavailable`, `control_fault` and `release_failed`. No test requires a physical input device or a public tunnel. The optional HID compatibility test runs only when `HID_V2_SRC` points to a configured external package. It uses memory-only serial ports. Management script tests require Linux and pidfd support.
+Run `python -B -m unittest -v server.tests.test_session server.tests.test_safety server.tests.test_local_host` for focused checks. They cover command order and retries, viewer isolation, takeover during disconnect or failure, late resume, stale output generations, startup checks, failed and blocked neutral writes, capture age and sequence, last-viewer departure, delayed polls at the release deadline and shutdown timeouts. Use the [integration checklist](docs/HOST_INTEGRATION.md#handoff-checklist) for host acceptance.
+
+The automated suite uses ephemeral loopback sites, mock capture failures, synthetic frames, a fake sink and a local tunnel stand-in. Intentional failure cases log `capture_unavailable`, `control_fault`, `release_failed`, `relay_stop_timeout` and `capture_stop_timeout`. No test requires a physical input device or a public tunnel. The optional HID compatibility test runs only when `HID_V2_SRC` points to a configured external package. It uses memory-only serial ports. Management script tests require Linux and pidfd support.
 
 ## Optional browser tests
 
@@ -47,6 +51,7 @@ node --test tests_browser/logic.test.cjs
 
 ## Tested scope
 
+- M3 on Windows x64, CPython 3.13.14. Server discovery passed 65 of 69 tests. Three Linux launcher tests and the optional external transport test skipped. All nine Node logic tests, the offline host example and the dependency check passed. The Chromium checks were extended but could not run here. Both runners reported `ModuleNotFoundError: No module named 'playwright'` and the project browser runtime was absent.
 - M2 on Windows x64, CPython 3.13.14, fresh environment. Server discovery passed 44 of 48 tests and skipped three Linux launcher tests and the optional external transport test. The session suite exercised both bridge links with in-memory ports and simulated a failed write. Chromium passed ten backend and eleven fixture checks. Node passed seven logic tests.
 - The earlier manual-control baseline passed 28 server tests on Linux x86-64 with CPython 3.11–3.14, plus a separate in-memory transport check, eight backend Chromium checks, seven Node tests and eleven fixture checks. M2 needs a fresh Linux run. macOS execution remains unverified.
-- Physical input, live capture, external engine integration and public tunnel connectivity require separate supervised verification.
+- Fake holds and memory-port writes verify software ordering and attempted release. They cannot establish physical neutral state, driver timing or watchdog operation. M3 still needs Chromium, Linux and macOS checks. Physical input, live capture, external engine integration and public tunnel connectivity require separate supervised verification.

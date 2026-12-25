@@ -23,7 +23,7 @@
       <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.4 2.7Q12 12.4 12 14m0 3h.01"/></svg>
       <span>Connection</span>
     </button>
-    <button id="stop" aria-keyshortcuts="Escape" title="Stop session and release all inputs (Esc)">
+    <button id="stop" disabled aria-keyshortcuts="Escape" title="Controller only. Stop session and release all inputs (Esc)">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z"/><path d="M9 9h6v6H9z" fill="currentColor"/></svg>
       STOP <span>· Release all</span>
     </button>
@@ -38,11 +38,14 @@
       </div>
       <span id="session-note" role="status"></span>
       <span id="session-error" role="alert"></span>
+      <div id="release-state" role="status">Host release unknown</div>
+      <div id="host-modes"></div>
     </div>
     <div class="session-controls">
       <button id="session-start" disabled>Start</button>
       <button id="session-pause" disabled>Pause</button>
       <button id="session-resume" disabled>Resume</button>
+      <button id="session-takeover" disabled title="End the paused session and release input">Take manual control</button>
       <button id="session-stop" disabled>Stop</button>
       <button id="session-emergency" disabled>Emergency release</button>
     </div>
@@ -101,7 +104,7 @@
     <h3>Control the source display</h3>
     <p>Choose a pointer mode and select <strong>Enable input</strong>. Only the focused display forwards keys. Relative mode locks the pointer. Press <kbd>Esc</kbd> to release all input and unlock it. <kbd>Tab</kbd> returns to the controls.</p>
     <h3>Session control</h3>
-    <p>Start runs the capture host’s session engine. Manual input stays off through Pause and Resume. Select Stop twice to finish. STOP, Esc and Emergency release interrupt immediately and release input. Check the session state before continuing.</p>
+    <p>Start runs the capture host’s session engine. The bundled CLI uses a fake engine. Pause reserves input for Resume. Take manual control ends a paused session. While running, select Stop twice to finish. STOP, Esc and Emergency release interrupt immediately. Wait for Stopped before enabling input.</p>
     <h3>Only one controller</h3>
     <p>Other tabs can watch. Close the controlling tab or disconnect it, then reconnect here. Switching away from the window stops a running session.</p>
     <h3>Pairing</h3>

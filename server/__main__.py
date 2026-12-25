@@ -25,7 +25,12 @@ log = logging.getLogger("adjust")
 
 
 def arguments(argv):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="This CLI always uses FakeEngine. Physical manual input is still possible "
+               "with --real-hid. "
+               "To run a local session engine, inject it in a trusted capture host "
+               "application with Console(sink, source, engine=adapter).")
     parser.add_argument("action", nargs="?", choices=("start", "status", "rotate", "stop"), default="start")
     parser.add_argument("--host", default="127.0.0.1", help="loopback IP address")
     parser.add_argument("--port", type=int, default=8788, help="TCP port, 0 for an ephemeral port")
@@ -163,6 +168,17 @@ async def close_tunnel(process, reader):
     await asyncio.gather(reader, return_exceptions=True)
 
 
+async def cleanup(runner, process, reader):
+    try:
+        CONNECTION.unlink(missing_ok=True)
+    finally:
+        try:
+            await runner.cleanup()
+        finally:
+            if process:
+                await close_tunnel(process, reader)
+
+
 async def serve(args, lock):
     from aiohttp import web
     from .app import Console
@@ -234,12 +250,7 @@ async def serve(args, lock):
                 raise RuntimeError("tunnel exited")
         finally:
             stop_task.cancel()
-            CONNECTION.unlink(missing_ok=True)
-            try:
-                await runner.cleanup()
-            finally:
-                if process:
-                    await close_tunnel(process, reader)
+            await cleanup(runner, process, reader)
             log.info("stopped")
 
 

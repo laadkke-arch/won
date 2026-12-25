@@ -12,6 +12,14 @@ log = logging.getLogger("adjust")
 cv2.setNumThreads(1)
 
 
+@dataclass(frozen=True)
+class Sample:
+    """Producer sequence and host-monotonic acquisition time, before fan-out."""
+    seq: int
+    at: float
+    pixels: np.ndarray
+
+
 class Synthetic:
     def __init__(self):
         self.counter = 0
@@ -23,7 +31,8 @@ class Synthetic:
                     cv2.FONT_HERSHEY_SIMPLEX, 2.5, (210, 236, 250), 5, cv2.LINE_AA)
         x = self.counter * 12 % 1120
         cv2.rectangle(pixels, (x, 440), (x + 160, 470), (172, 220, 83), -1)
-        return pixels
+        pixels.flags.writeable = False
+        return Sample(self.counter, time.monotonic(), pixels)
 
     def close(self):
         pass
@@ -31,6 +40,7 @@ class Synthetic:
 
 class UVC:
     def __init__(self):
+        self.counter = 0
         self.device = cv2.VideoCapture("/dev/video0", cv2.CAP_V4L2)
         try:
             if not self.device.isOpened():
@@ -46,9 +56,12 @@ class UVC:
 
     def read(self):
         ok, pixels = self.device.read()
+        acquired = time.monotonic()
         if not ok or pixels is None or not pixels.size:
             raise OSError("capture failed")
-        return pixels
+        self.counter += 1
+        pixels.flags.writeable = False
+        return Sample(self.counter, acquired, pixels)
 
     def close(self):
         self.device.release()
@@ -60,6 +73,7 @@ class Frame:
     at: float
     pixels: np.ndarray
     fps: float
+    acquisition_seq: int
 
     def age(self):
         return int((time.monotonic() - self.at) * 1000)
@@ -87,6 +101,7 @@ class Capture:
         self.latest = None
         self.failed = False
         self.viewers = 0
+        self.keep_alive = lambda: False
         self.idle = 0
         self.lock = threading.Condition()
         self.done = threading.Event()
@@ -145,6 +160,7 @@ class Capture:
         self.latest = None
         if self.thread.is_alive():
             log.error("capture_stop_timeout")
+            raise RuntimeError("capture shutdown unconfirmed")
 
     def _produce(self):
         seq = 0
@@ -156,21 +172,30 @@ class Capture:
             source = None
             try:
                 source = self.factory()
-                last, fps = None, 0
+                last, acquisition_seq, fps = None, -1, 0
                 while not self.done.is_set():
                     start = time.monotonic()
                     with self.lock:
-                        if not self.viewers and start - self.idle >= 2:
+                        if not self.viewers and start - self.idle >= 2 and not self.keep_alive():
                             break
-                    pixels = source.read()
+                    sample = source.read()
                     now = time.monotonic()
-                    if last and now > last:
-                        rate = 1 / (now - last)
+                    if self.done.is_set():
+                        break
+                    if (not isinstance(sample, Sample) or type(sample.seq) is not int
+                            or sample.seq <= acquisition_seq or type(sample.at) not in (int, float)
+                            or not 0 <= now - sample.at < 2 or (last is not None and sample.at <= last)
+                            or sample.pixels.flags.writeable or sample.pixels.dtype != np.uint8
+                            or sample.pixels.ndim != 3 or sample.pixels.shape[2] != 3
+                            or not sample.pixels.size):
+                        raise OSError("invalid capture sample")
+                    if last is not None:
+                        rate = 1 / (sample.at - last)
                         fps = rate if not fps else fps * .9 + rate * .1
-                    last = now
+                    last, acquisition_seq = sample.at, sample.seq
                     seq += 1
-                    self.latest = Frame(seq, now, pixels, round(fps, 1))
-                    del pixels
+                    self.latest = Frame(seq, sample.at, sample.pixels, round(fps, 1), sample.seq)
+                    del sample
                     self.done.wait(max(0, start + 1 / 25 - now))
             except Exception:
                 log.warning("capture_unavailable")
