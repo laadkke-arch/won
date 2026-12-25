@@ -1,6 +1,6 @@
 # Next session — capture host handoff
 
-The remote console supports manual control, session commands, paused takeover and a memory-only host example. M5 adds a [CI workflow template](ci/tests.yml) (publish it as `.github/workflows/tests.yml` via the GitHub web UI or a workflow-scoped credential), [deployment guidance](DEPLOYMENT.md), an optional user unit and a [changelog](../CHANGELOG.md). The next integration belongs in the trusted capture host application outside this repository. The bundled CLI always uses `FakeEngine`, even when manual HID is physical.
+The remote console supports manual control, session commands, paused takeover and a memory-only host example. M5 adds a [CI workflow](../.github/workflows/tests.yml), [deployment guidance](DEPLOYMENT.md), an optional user unit and a [changelog](../CHANGELOG.md). The next integration belongs in the trusted capture host application outside this repository. The bundled CLI always uses `FakeEngine`, even when manual HID is physical.
 
 ## Evidence to carry forward
 

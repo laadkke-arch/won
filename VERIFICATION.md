@@ -2,7 +2,7 @@
 
 ## Fake-device CI
 
-The [workflow](.github/workflows/tests.yml) (mirrored in [docs/ci/tests.yml](docs/ci/tests.yml)) runs one test job in four configurations on pushes, pull requests and manual dispatch. The [matrix](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations) uses Node 24 throughout. Expected counts below match the hosted GitHub Actions runs on `won-operator-app` (`bbbdce1`).
+The [workflow](.github/workflows/tests.yml) runs one test job in four configurations on pushes, pull requests and manual dispatch. The [matrix](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations) uses Node 24 throughout. Expected counts below match the hosted GitHub Actions runs on `won-operator-app` (`bbbdce1`).
 
 | Runner | CPython | Expected server discovery with no external adapter |
 | --- | --- | --- |

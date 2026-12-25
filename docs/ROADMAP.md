@@ -32,7 +32,7 @@ The controller can start, pause, resume, stop and emergency-release a capture-ho
 
 - Aggregate HTTP admission reserves a logout slot. Two encoding workers remain bounded through cancellation. Fixed audit events, backpressure tests and the no-tunnel shutdown regression cover failure handling.
 - Bounded non-blocking CLI logging (`server/logs.py`), a parent lifeline for the local demo (`--lifeline-stdin`), explicit HTTPS reverse-proxy trust (`--public-host`) with a separate proxy pairing rate-limit bucket, and isolated in-memory desktop views with strict IPC validation.
-- Fake tests cover pairing limits, expiry, rotation, origin checks and viewer isolation. The [CI workflow template](ci/tests.yml) defines Ubuntu and Windows runs; publish it as `.github/workflows/tests.yml` with a workflow-scoped credential or the GitHub web UI. [Verification](../VERIFICATION.md) records local results and separate Chromium and desktop commands.
+- Fake tests cover pairing limits, expiry, rotation, origin checks and viewer isolation. The [CI workflow](../.github/workflows/tests.yml) defines Ubuntu and Windows runs. [Verification](../VERIFICATION.md) records hosted and local results plus separate Chromium and desktop commands.
 - The [deployment runbook](DEPLOYMENT.md), [systemd user unit](../examples/won.service) and [changelog](../CHANGELOG.md) cover setup, private access, audit retention and redaction, rollback and release history.
 
 **Remaining**
@@ -59,7 +59,7 @@ scripts/                setup/run/status/rotate/stop, tunnel launcher
 tests_browser/          browser E2E scripts and fixtures
 examples/local_host.py  offline host composition with one memory-only writer
 examples/won.service    manually started fake-mode systemd user unit
-docs/ci/tests.yml       fake-device CI workflow template (publish to .github/workflows/ to enable hosted runs)
+.github/workflows/      fake-device CI
 docs/
   PROTOCOL.md           API, WebSocket and bridge interfaces
   CAPTURE_HOST_HANDOFF.md  responsibilities and integration boundaries
