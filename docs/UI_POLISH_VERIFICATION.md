@@ -1,5 +1,81 @@
 # Final verification of the operator UI polish
 
+## Korean Language Layer (`4132d0e`) Verification
+
+**Verified** — `3cdf444..4132d0e`, in the browser and in the desktop app, on Korean Windows 11 with the fake host over loopback.
+
+**Verdict** — `FIX_BEFORE_PUSH`, for two small Korean display defects (K-1 and K-2). The safety wording, language switching, layout, automatic detection and all existing behavior are correct. The fixes below change 4 dictionary lines and 4 font lines, plus 3 optional wording lines. They were tried in a scratch copy, and no repository code or test was changed.
+
+### K-1 Blocking: two video messages say the wrong thing in Korean [run]
+
+| Where | English | Korean now | Problem |
+| --- | --- | --- | --- |
+| Over the frozen picture | The video stream has stalled. | 영상 연결 없음 | Says there is no video connection. The dock says at the same time that the host stopped sending video |
+| Video pill while disconnected | No video | 오프라인 | Means "offline", so the top bar shows 오프라인 twice and never says that there is no video |
+
+Two more labels lose part of their meaning and are worth changing in the same edit. `Unavailable during session` reads 수동 입력 꺼짐 ("manual input off") and drops the reason. `Release confirmed` reads 해제 확인, which can also be read as "check the release".
+
+**Fix**, in `web/app.js`:
+
+```js
+"No video": "영상 없음",
+"Unavailable during session": "세션 중 사용 불가",
+"The video stream has stalled.": "영상 전송이 멈췄습니다.",
+"Release confirmed": "해제 확인됨",
+```
+
+### K-2 Blocking: Korean mode switches to an old bitmap font [run]
+
+With `lang="ko"`, Chromium on Windows resolves `monospace` to a thin bitmap font. The HUD, the key buttons, the `Esc` and `Tab` hints and the host addresses in the desktop app become jagged and hard to read, including their Latin text. English is not affected.
+
+**Fix.** Name the fonts before `monospace` in `web/style.css` lines 16, 167 and 214, and in `desktop/ui/shell.css` line 16:
+
+```css
+ui-monospace, Consolas, "Malgun Gothic", monospace
+```
+
+### K-3 Minor: wording in the desktop app
+
+- `desktop/ui/shell.js:29`: the certificate badge shows an internal token, 인증서 오류(tls_error). Use 인증서 오류.
+- `desktop/ui/shell.js:34`: stale video is 화면 멈춤 here but 화면 지연 in the console, where 화면 멈춤 means stalled. Use 화면 지연.
+- `desktop/src/stop.js:31`: the STOP detail says 원본 화면, while the console says 원격 화면 for the same screen. Use 원격 화면.
+
+### Result with the fixes
+
+In the scratch copy with K-1 to K-3 applied, the web Node (40), Chromium (53) and desktop Node (17) checks passed. The console at 1280×800, 1024×640 and 390×844 and the host screens of the desktop app had no overflow or overlap. No existing test contains the old strings. The Electron end-to-end suite was not run with the fixes, so run it once after applying them.
+
+### What was checked
+
+| Area | Result |
+| --- | --- |
+| Untranslated text | None in 24 console states or in the desktop screens, tray and tooltips. Key names, units, "HUD" and the example address stay in Latin letters on purpose |
+| STOP and release wording | Correct. Korean says the release was *sent* (해제 전송 완료) and asks the operator to check the screen. The unconfirmed and fallback messages say that release was not confirmed |
+| Connection actions | Reconnect, Disconnect and Sign out each say in bold that a running session stops |
+| `en → ko → en` and `ko → en → ko` | Visible text and labels were restored exactly in all states. Details and the HUD update when they are opened |
+| Confirm stop | Switching keeps the confirmation and translates it. It expires after 5 s in either language, and a second press after a switch still stops the session |
+| Idle work in Korean | 0 page changes in 3 s, idle and running, outside the round-trip readout. 0 IPC messages and 0 shell changes in 4 s |
+| Layout | No horizontal overflow, overlap or split Korean words at all six sizes. Long dock hints end in "…" with the full text in the tooltip, as in English; at 1024×640 Korean has more room than English. The STOP detail in the desktop strip is also cut this way in a 560 px wide window |
+| 비상 해제 | One position per size in every state with full chrome |
+| Input border | Visible on all four edges in Fit and Fill at 1280×800, and in Fill at 1024, 720 and 390 px |
+| V-12 | Fixed in Korean too. The link-gap notice and the Fill warning are both visible at 1024, 720 and 390 px |
+| 호스트 저장 | Ends 45 px above the bottom of the window at 1360×816, without scrolling |
+| Automatic Korean | A normal browser with `ko-KR` or `ko` starts in Korean, and `en-US`, `en-KR` and `ja-JP` start in English. The desktop app starts in Korean on Korean Windows without test variables. Automated browsers and desktop test runs start in English |
+| Privacy | The switch sends no request and writes no storage, cookie or URL parameter. The diagnostics file has the same fields in both languages, with no Korean text and no language field |
+| Existing tests | None of the 27 earlier test files changed. Only the 3 new language test files were added |
+
+### Test runs on `4132d0e`
+
+| Suite | Result |
+| --- | --- |
+| Server unit tests | 120 run, 4 expected skips. The second full run passed; the first had one error, described below |
+| Web Node | 40 of 40 |
+| Chromium, six suites | 53 of 53 |
+| Desktop Node, including T-S1 to T-S4 and T-D1 to T-D7 | 17 of 17 |
+| Electron end-to-end | 24 of 24 |
+| `npm audit` | 0 vulnerabilities |
+
+**Unstable server test, not from this commit.** `test_proxy_lifeline.Lifeline.test_no_flag` failed in one of two full runs and in one of six runs on its own. Its assertions pass. The error comes from deleting the temporary folder while `console.lock` is still in use, probably because the server process ends slightly after its launcher. Neither the server code nor this test changed in `4132d0e`. It does not block the push, but it can fail a CI run on Windows.
+
 ## Pass 3 resolves V-12
 
 **Verdict** — `APPROVE_FOR_PUSH_AND_PR`
