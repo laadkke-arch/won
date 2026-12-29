@@ -12,7 +12,7 @@
   --radius: 7px;  --radius-lg: 14px;
   --ctl: 36px;  --ctl-compact: 30px;  --ctl-touch: 44px;
   --gap: 8px;   --pad: clamp(10px, 1.2vw, 20px);
-  --text: 14px/1.4 system-ui, "Malgun Gothic", sans-serif;
+  --text: 14px/1.4 system-ui, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
   --mono: 13px/1.4 ui-monospace, monospace;
   --mint: var(--accent);            /* kept: existing rules reference it */
 }
@@ -21,6 +21,7 @@
 [hidden] { display: none !important }
 body, h1, h2, h3, p, dl, dd, ul, ol { margin: 0 }
 body { background: var(--page); color: var(--ink); font: var(--text); overflow-wrap: anywhere }
+:lang(ko) { word-break: keep-all }
 p, label { color: var(--muted) }
 svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor;
   stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.9 }
@@ -54,7 +55,9 @@ button[aria-pressed=true], button[aria-expanded=true] {
 .pairing h1 { margin: 30px 0 6px; font-size: 27px; letter-spacing: -.03em }
 .pairing label { display: block; margin: 24px 0 8px; font-weight: 600; color: var(--ink) }
 .pairing input { width: 100%; background: var(--page); font-size: 20px; letter-spacing: .15em; height: 48px }
-.pairing button { width: 100%; min-height: 46px; margin-top: 18px; font-size: 15px }
+.pairing form button { width: 100%; min-height: 46px; margin-top: 18px; font-size: 15px }
+#lang-toggle { flex: none; font-size: 13px; white-space: nowrap; color: var(--accent) }
+.pairing #lang-toggle { margin-left: auto }
 .more { border-top: 1px solid var(--edge); margin-top: 24px; padding-top: 18px }
 summary { cursor: pointer; font-weight: 600 }
 .more p, #pair-status:not(:empty), p[role=alert]:not(:empty) { margin-top: 10px }
@@ -229,6 +232,9 @@ input[type=checkbox] { accent-color: var(--accent); vertical-align: middle }
 @media (min-width: 721px) and (max-width: 1399px) {
   /* Give the warning two lines without growing the dock. */
   .feedback:has(#view-warn:not([hidden])) { grid-template-columns: minmax(0, 1fr) fit-content(11em) }
+  .feedback:lang(ko):has(#view-warn:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) fit-content(15em);
+  }
 }
 @media (min-width: 981px) and (max-width: 1199px) {
   .manual { gap: 5px }
@@ -259,6 +265,14 @@ input[type=checkbox] { accent-color: var(--accent); vertical-align: middle }
   .feedback { flex-basis: 14ch }
   .feedback:has(#view-warn:not([hidden])) #manual-reason:empty ~ :is(#notice, #view-warn) { grid-area: auto; grid-column: 1 / -1 }
   #extras-status:not(:empty) { flex-basis: 100%; order: 1 }
+}
+@media (min-width: 981px) and (max-width: 1099px) {
+  .session-summary:has(#session-error:not(:empty)) #session-note {
+    flex-basis: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+}
+@media (min-width: 721px) and (max-width: 1099px) {
+  #view-warn:lang(ko) { font-size: 12px; letter-spacing: -.025em }
 }
 @media (max-width: 980px) {
   #session-panel { flex-direction: column; align-items: stretch }
@@ -309,6 +323,7 @@ input[type=checkbox] { accent-color: var(--accent); vertical-align: middle }
   #pill-control { flex: 1 0 100% }
   .session-summary { min-height: 0 }
   .console main { min-height: max(180px, 56.25vw) }
+  #view-warn:lang(ko) { grid-column: 1 / -1 }
 }
 @media (max-width: 380px) {
   .manual button { padding-inline: 6px; font-size: 13px }

@@ -15,6 +15,8 @@ npm.cmd start
 
 The setup command installs the pinned Electron binary. There is no installer or packaged build. Run one app per operator account. A second launch focuses the first window.
 
+The app follows the system language at startup, using Korean for a Korean locale and English otherwise. Choose **EN** or **한국어** in the app header to change the shell, tray and current pairing or console page together. The button hides while session controls are locked. The choice lasts until you quit and stays out of host profiles. The button inside the console changes only that page.
+
 ## Open a console
 
 On first launch, ask the capture host operator for the access-controlled HTTPS address. Save a host, choose **Connect**, then enter the code from the operator on the console page. The app prompts for pairing on each fresh connection. Cards show the nickname, origin, transport label, probe result and display and screen-lock defaults. The last used profile is marked. **Edit** loads the form. Select **Delete** twice within four seconds to remove a profile.

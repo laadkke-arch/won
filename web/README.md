@@ -2,6 +2,8 @@
 
 Use a trusted computer with a current desktop browser, JavaScript, first-party cookies, WebSockets and MJPEG support. A physical keyboard and mouse are recommended. Relative mode needs Pointer Lock. Fullscreen needs browser permission. The layout also fits a narrow display. No workstation installation is needed.
 
+Pairing and the console open in Korean for a Korean browser locale and in English otherwise. Use **EN** or **한국어** at the top to switch the current page without reconnecting. Each new page, including the console after pairing, reads the default again. The switch adds no storage, cookies, URL parameters or network requests. The remote keyboard layout, typing restrictions and diagnostic export stay the same.
+
 ## Connect and control
 
 1. Open the HTTPS address provided by the capture host operator, or the loopback URL for a local demo. Use the address on its own. Enter the current pairing code in the form and select **Pair and connect**. Do not put the code in a link or save it in a password manager.

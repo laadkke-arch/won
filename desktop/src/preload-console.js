@@ -26,7 +26,7 @@ function validStatus(s) {
     fields(s.can, "emergency_release pause takeover") && Object.values(s.can).every(bool);
 }
 const prefs = {quality: v => one(v, "low medium high sharp saver"), view: v => one(v, "fit actual fill"),
-  pointer: v => one(v, "abs rel"), hud: bool, sound: bool};
+  pointer: v => one(v, "abs rel"), hud: bool, sound: bool, lang: v => one(v, "en ko")};
 function validCommand(c) {
   if (c?.v !== 1 || !count(c.id) || !c.id) return false;
   if (fields(c, "v id name")) return one(c.name, "emergency_release pause takeover export_diagnostics display_prefs");
@@ -35,7 +35,7 @@ function validCommand(c) {
 }
 function validReply(r) {
   if (r?.v !== 1 || !count(r.id) || !r.id || !bool(r.ok)) return false;
-  if (fields(r, "v id ok applied")) return r.ok && Array.isArray(r.applied) && r.applied.length <= 5 &&
+  if (fields(r, "v id ok applied")) return r.ok && Array.isArray(r.applied) && r.applied.length <= 6 &&
     r.applied.every(k => typeof k === "string" && Object.hasOwn(prefs, k));
   if (fields(r, "v id ok snapshot")) {
     try {
@@ -63,6 +63,7 @@ function preload() {
   }
   contextBridge.exposeInMainWorld("operatorShell", {
     version: 1,
+    initialLang: process.argv.includes("--lang-ko") ? "ko" : "en",
     publish(data) {
       if (!validStatus(data)) return;
       enhanced = true;
@@ -91,15 +92,18 @@ function preload() {
     try {
       const data = await state();
       if (enhanced) return;
-      const role = get("role")?.textContent, input = get("input-state")?.textContent;
-      const link = !data ? "pairing_required" : role === "Offline" ? "disconnected" : "connected";
-      publish({v: 1, n: ++n, link, controller: !!data && role === "Controller",
+      // Current pages expose stable tokens. Only older, English-only pages need text matching.
+      const app = get("app")?.dataset;
+      const role = app?.role ?? ({Controller: "controller", Offline: "offline"})[get("role")?.textContent];
+      const input = app?.input ?? ({"Input live": "live", "Input paused": "paused"})[get("input-state")?.textContent];
+      const link = !data ? "pairing_required" : role === "offline" ? "disconnected" : "connected";
+      publish({v: 1, n: ++n, link, controller: !!data && role === "controller",
         session: snapshot(data?.session), release_status: data?.release_status ?? "unknown",
         modes: data?.modes ?? null, features: [], capture_fps: data?.capture?.fps ?? null,
         stream_fps: data?.stream?.fps ?? null, frame_age_ms: data?.capture?.frame_age_ms ?? null,
         rtt_ms: Math.round(performance.now() - start), held_keys: data?.held?.keys ?? null,
         held_buttons: data?.held?.mouse_buttons ?? null,
-        input: input === "Input live" ? "live" : input === "Input paused" ? "paused" : "off",
+        input: input === "live" || input === "paused" ? input : "off",
         video: get("screen")?.naturalWidth ? "ready" : "waiting",
         alert: data?.session?.state === "fault" || data?.release_status === "failed" ? "fault" :
           link === "connected" ? "none" : "offline",
@@ -131,6 +135,11 @@ function preload() {
   }
   ipcRenderer.on("console:command", (_event, c) => {
     if (!validCommand(c)) return;
+    if (c.name === "display_prefs" && c.args?.lang) {
+      // Pairing and manual-only pages do not load the optional bridge.
+      window.dispatchEvent(new CustomEvent("operator-language", {detail: c.args.lang}));
+      if (!enhanced && fields(c.args, "lang")) return reply({v: 1, id: c.id, ok: true, applied: ["lang"]});
+    }
     if (enhanced) handler?.(c);
     else adapter(c).catch(() => reply({v: 1, id: c.id, ok: false, reason: "unavailable"}));
   });

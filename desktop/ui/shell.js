@@ -4,16 +4,40 @@ const api = window.operator, get = id => document.getElementById(id);
 const form = document.querySelector("form");
 const fields = ["url", "nickname", "transport", "lock_action", "quality", "view", "pointer"];
 const cards = new Map();
+let lang = document.documentElement.dataset.shellLang || api.initialLang;
+const tr = (en, ko) => lang === "ko" ? ko : en;
+
+// Bind only declared copy, before any profile content or editable values arrive.
+function copySlots(root) {
+  const slots = [];
+  for (const [key, prop] of [["ko", "textContent"], ["ko-label", "ariaLabel"],
+    ["ko-title", "title"], ["ko-placeholder", "placeholder"]]) {
+    for (const node of root.querySelectorAll("[data-" + key + "]")) {
+      const en = node[prop], ko = node.getAttribute("data-" + key);
+      slots.push(() => {
+        const value = tr(en, ko);
+        if (node[prop] !== value) node[prop] = value;
+      });
+    }
+  }
+  return () => slots.forEach(write => write());
+}
+const translatePage = copySlots(document);
 const probeLabels = {
-  checking: "Checking…", reachable: "Reachable", retrying: "No answer yet, retrying",
-  unreachable: "Unreachable", tls_error: "Certificate problem", unexpected: "Not a remote console"
+  checking: ["Checking…", "확인 중…"], reachable: ["Reachable", "연결 가능"],
+  retrying: ["No answer yet, retrying", "응답 없음(재시도 중)"], unreachable: ["Unreachable", "연결 불가"],
+  tls_error: ["Certificate problem", "인증서 오류(tls_error)"], unexpected: ["Not a remote console", "원격 콘솔이 아닙니다"]
 };
-const links = {connected: "Connected", connecting: "Connecting", reconnecting: "Reconnecting",
-  disconnected: "Disconnected", pairing_required: "Pairing required"};
-const video = {ready: "Live", waiting: "Waiting", stale: "Stale"};
-const demo = {nickname: "Local demo"};
+const links = {connected: ["Connected", "연결됨"], connecting: ["Connecting", "연결 중"],
+  reconnecting: ["Reconnecting", "재연결 중"], disconnected: ["Disconnected", "연결 끊김"],
+  pairing_required: ["Pairing required", "페어링 필요"]};
+const video = {ready: ["Live", "실시간"], waiting: ["Waiting", "대기 중"], stale: ["Stale", "화면 멈춤"]};
+const sessions = {starting: "시작 중", running: "실행 중", paused: "일시정지됨", stopping: "정지 중", fault: "오류"};
+const releases = {sent: "해제 전송 완료", pending: "해제 확인 중", failed: "해제 실패", unknown: "해제 상태 불명"};
+const demo = {};
 let editing, last, selected, connected = false, compact, fullscreen, running;
 let warning = "", report = "", locked = false;
+let lastError = ["", ""];
 
 function text(target, value) {
   const node = typeof target === "string" ? get(target) : target;
@@ -23,21 +47,25 @@ function line(id, value) {
   text(id, value);
   if (get(id).title !== value) get(id).title = value;
 }
-function error(message) {
-  text("error", message);
-  if (message) get("error").scrollIntoView({block: "nearest"});
+function error(en = "", ko = "") {
+  lastError = [en, ko];
+  text("error", tr(en, ko));
+  if (en) get("error").scrollIntoView({block: "nearest"});
 }
 function run(action) {
-  error("");
-  return action().catch(() => error("Request unavailable. Check the host address and profile settings."));
+  error();
+  return action().catch(() => error("Request unavailable. Check the host address and profile settings.",
+    "요청을 처리할 수 없습니다. 호스트 주소와 프로필 설정을 확인하세요."));
 }
 function identify() {
   // On a shell reload, wait for both the profile list and the demo status.
   if (connected && !selected && last !== undefined && running !== undefined) {
-    selected = cards.get(last)?.profile || (running ? demo : {nickname: "One-time connection"});
+    selected = cards.get(last)?.profile || (running ? demo : {});
   }
   const host = connected && selected;
-  line("where", host ? host.nickname + (host.url ? " · " + new URL(host.url).host : "") : "");
+  const name = host === demo ? tr("Local demo", "로컬 데모") :
+    host?.nickname ?? tr("One-time connection", "일회성 연결");
+  line("where", host ? name + (host.url ? " · " + new URL(host.url).host : "") : "");
 }
 function openHost(profile, action) {
   if (connected || selected) return;
@@ -52,9 +80,8 @@ function connect(profile) {
 }
 
 function badge(card, value) {
-  if (card.probe.dataset.probe === value) return;
-  card.probe.dataset.probe = value;
-  text(card.probe, probeLabels[value]);
+  if (card.probe.dataset.probe !== value) card.probe.dataset.probe = value;
+  text(card.probe, tr(...probeLabels[value]));
 }
 async function check(card) {
   if (connected || card.request) return;
@@ -73,24 +100,24 @@ async function check(card) {
 function createCard(id) {
   const row = get("host-card").content.firstElementChild.cloneNode(true);
   const [open, edit, remove] = row.querySelectorAll("button");
-  const card = {row, open, probe: row.querySelector(".probe"), name: row.querySelector(".card-name"),
+  const card = {row, open, remove, translate: copySlots(row), probe: row.querySelector(".probe"), name: row.querySelector(".card-name"),
     origin: row.querySelector(".card-origin"), transport: row.querySelector(".transport"),
     last: row.querySelector(".last"), defaults: row.querySelector(".card-defaults")};
   open.onclick = () => connect(card.profile);
   edit.onclick = () => {
     editing = id;
-    text("heading", "Edit host");
+    text("heading", tr("Edit host", "호스트 수정"));
     for (const field of fields) get(field).value = card.profile[field];
     for (const field of ["hud", "sound"]) get(field).checked = card.profile[field];
     get("url").focus();
   };
   remove.onclick = () => {
     if (!card.confirm) {
-      text(remove, "Confirm delete");
+      text(remove, tr("Confirm delete", "삭제 확인"));
       remove.classList.add("confirm");
       card.confirm = setTimeout(() => {
         card.confirm = null;
-        text(remove, "Delete");
+        text(remove, tr("Delete", "삭제"));
         remove.classList.remove("confirm");
       }, 4000);
       return;
@@ -100,10 +127,19 @@ function createCard(id) {
       if (editing === id) form.reset();
     });
   };
+  card.translate();
+  text(remove, tr("Delete", "삭제"));
   cards.set(id, card);
   return card;
 }
 const option = (id, value) => get(id).querySelector('[value="' + value + '"]').textContent;
+function defaults(card) {
+  const p = card.profile;
+  text(card.transport, option("transport", p.transport));
+  text(card.defaults, [option("quality", p.quality).split(" — ")[0], option("view", p.view),
+    option("pointer", p.pointer), p.hud ? tr("HUD on", "HUD 켜짐") : tr("HUD off", "HUD 꺼짐"),
+    tr("On lock: ", "잠금 시 ") + option("lock_action", p.lock_action)].join(" · "));
+}
 function show(data) {
   last = data.last;
   const list = get("hosts");
@@ -126,9 +162,7 @@ function show(data) {
     card.profile = p;
     text(card.name, p.nickname);
     text(card.origin, p.url);
-    text(card.transport, option("transport", p.transport));
-    text(card.defaults, [option("quality", p.quality).split(" — ")[0], option("view", p.view),
-      option("pointer", p.pointer), p.hud ? "HUD on" : "HUD off", "On lock: " + option("lock_action", p.lock_action)].join(" · "));
+    defaults(card);
     const isLast = p.id === last;
     if (card.row.dataset.last !== String(isLast)) {
       card.row.dataset.last = String(isLast);
@@ -139,8 +173,8 @@ function show(data) {
   }
   identify();
 }
-const refresh = () => api.list().then(show).catch(() => error("Could not load saved hosts."));
-form.onreset = () => { editing = undefined; text("heading", "Add a host"); };
+const refresh = () => api.list().then(show).catch(() => error("Could not load saved hosts.", "저장된 호스트를 불러오지 못했습니다."));
+form.onreset = () => { editing = undefined; text("heading", tr("Add a host", "호스트 추가")); };
 form.onsubmit = event => {
   event.preventDefault();
   run(async () => {
@@ -149,14 +183,14 @@ form.onsubmit = event => {
     data.hud = get("hud").checked;
     data.sound = get("sound").checked;
     const result = await api.save(data);
-    if (result.temporary) return error("Temporary tunnel addresses are not saved.");
+    if (result.temporary) return error("Temporary tunnel addresses are not saved.", "임시 터널 주소는 저장할 수 없습니다.");
     show(result);
     form.reset();
   });
 };
 get("once").onclick = () => {
   const url = get("url").value;
-  openHost({nickname: "One-time connection", url}, async () => {
+  openHost({url}, async () => {
     await api.open({url});
     form.reset();
   });
@@ -175,13 +209,15 @@ get("retry").onclick = () => {
 function renderStatus(data) {
   const s = data.status;
   const link = s?.link;
-  const role = Object.hasOwn(links, data.label) ? "Offline" : data.label;
+  const role = link && !["connected", "pairing_required"].includes(link) ? tr("Offline", "오프라인") : data.label;
   const session = s?.session;
   const active = session && !["idle", "stopped"].includes(session.state);
-  const control = active ? "Session " + session.state : s?.controller && s.input !== "off" ? "Input " + s.input : "";
-  const state = [control, s && "Release " + s.release_status, data.legacy && "Page adapter"].filter(Boolean).join(" · ");
-  text("conn", links[link] ?? "No status");
-  text("video", video[s?.video] ?? "—");
+  const control = active ? tr("Session " + session.state, "세션 " + sessions[session.state]) :
+    s?.controller && s.input !== "off" ? tr("Input " + s.input, s.input === "live" ? "입력 활성" : "입력 일시정지됨") : "";
+  const state = [control, s && tr("Release " + s.release_status, releases[s.release_status]),
+    data.legacy && tr("Page adapter", "이전 버전 호환 모드")].filter(Boolean).join(" · ");
+  text("conn", link ? tr(...links[link]) : tr("No status", "상태 정보 없음"));
+  text("video", s ? tr(...video[s.video]) : "—");
   text("role", role);
   text("state", state);
   get("pill-control").title = [role, state].filter(Boolean).join(" · ");
@@ -191,8 +227,9 @@ function renderStatus(data) {
   get("pill-control").dataset.tone = s?.release_status === "failed" || s?.alert === "fault" ? "danger" :
     s && (s.release_status !== "sent" || session?.pending) ? "caution" :
     s?.input === "live" || session?.state === "running" ? "good" : "";
-  warning = data.shortcut ? "" : "Global shortcut unavailable";
+  warning = data.shortcut ? "" : tr("Global shortcut unavailable", "전역 단축키를 사용할 수 없습니다.");
   locked = data.locked;
+  get("lang").hidden = locked;
   get("export").hidden = data.legacy || link !== "connected";
 }
 function renderConnection(data) {
@@ -202,8 +239,8 @@ function renderConnection(data) {
   get("retry").hidden = !data.retry;
   compact = data.compact;
   fullscreen = data.fullscreen;
-  text("compact", compact ? "Restore" : "Compact");
-  text(get("full").querySelector("span"), fullscreen ? "Exit fullscreen" : "Fullscreen");
+  text("compact", compact ? tr("Restore", "복원") : tr("Compact", "작은 창"));
+  text(get("full").querySelector("span"), fullscreen ? tr("Exit fullscreen", "전체화면 종료") : tr("Fullscreen", "전체화면"));
   get("compact").setAttribute("aria-pressed", String(compact));
   get("full").setAttribute("aria-pressed", String(fullscreen));
   if (leaving) {
@@ -229,12 +266,43 @@ api.subscribe((name, data) => {
   } else if (name === "demo:state") {
     running = data.running;
     get("demo").disabled = !data.available;
-    text("demo", running ? "Stop demo" : "Start demo");
-    text("demo-info", data.message || (data.available ? "Synthetic video and simulated input" : "Set up the demo environment first"));
+    text("demo", running ? tr("Stop demo", "데모 중지") : tr("Start demo", "로컬 데모 시작"));
+    text("demo-info", data.message || (data.available ? tr("Synthetic video and simulated input", "가상 화면과 모의 입력") :
+      tr("Set up the demo environment first", "먼저 데모 환경을 설정하세요.")));
     identify();
   }
   get("actions").hidden = !connected || locked;
   line("report", [report, warning].filter(Boolean).join(" · "));
 });
+function setLanguage(value) {
+  lang = value;
+  document.documentElement.lang = lang;
+  translatePage();
+  const toggle = get("lang");
+  toggle.lang = tr("ko", "en");
+  toggle.title = tr("Switch to Korean", "영어로 전환");
+  text(toggle, tr("한국어", "EN"));
+  text("heading", editing ? tr("Edit host", "호스트 수정") : tr("Add a host", "호스트 추가"));
+  text("error", tr(...lastError));
+  for (const card of cards.values()) {
+    card.translate();
+    badge(card, card.probe.dataset.probe);
+    text(card.remove, card.confirm ? tr("Confirm delete", "삭제 확인") : tr("Delete", "삭제"));
+    defaults(card);
+  }
+  identify();
+}
+get("lang").onclick = async () => {
+  if (locked) return;
+  get("lang").disabled = true;
+  const previous = lang;
+  setLanguage(tr("ko", "en"));
+  try {
+    const applied = await api.window({lang});
+    if (applied !== lang) setLanguage(applied);
+  } catch { setLanguage(previous); }
+  finally { get("lang").disabled = false; }
+};
+setLanguage(lang);
 refresh();
 setInterval(() => { if (!connected) refresh(); }, 30500);

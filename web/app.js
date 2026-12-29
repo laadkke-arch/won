@@ -2,6 +2,394 @@
 
 const byId = id => document.getElementById(id);
 
+// Pairing and the console share this asset, including on manual-only hosts.
+const korean = Object.freeze({
+  // Pairing, controls and display settings
+  "Remote console": "원격 콘솔",
+  "Pair this device": "이 기기 페어링",
+  "Enter the pairing code from the person operating the capture host.": "캡처 호스트 담당자에게 받은 페어링 코드를 입력하세요.",
+  "Pairing code": "페어링 코드",
+  "Pair and connect": "페어링 및 연결",
+  "Where does the code come from?": "코드는 어디서 받나요?",
+  "The capture host shows it to its operator. Ask them to read it to you over a channel you trust. Type the code here only. It is never put in a link, and this page does not store it.": "캡처 호스트 화면에 표시된 코드를 담당자에게 안전한 방법으로 전달받으세요. 코드는 이곳에만 입력하세요. 링크에 포함되거나 이 페이지에 저장되지 않습니다.",
+  "Contacting the capture host…": "캡처 호스트에 연결하는 중…",
+  "Too many attempts. Wait a minute before trying again.": "시도 횟수를 초과했습니다. 1분 후 다시 시도하세요.",
+  "Pairing failed. Check the code and try again.": "페어링에 실패했습니다. 코드를 확인하고 다시 시도하세요.",
+  "Could not reach the capture host. Check the connection.": "캡처 호스트에 연결할 수 없습니다. 네트워크 연결을 확인하세요.",
+  "Connection between this app and the capture host": "이 앱과 캡처 호스트 간의 연결 상태",
+  "Connecting": "연결 중",
+  "Connected": "연결됨",
+  "Reconnecting": "재연결 중",
+  "Disconnected": "연결 끊김",
+  "Pairing required": "페어링 필요",
+  "Round-trip time": "왕복 지연(RTT)",
+  "Video from the source display": "원격 화면의 영상 상태",
+  "Who controls the source display": "원격 화면 제어 권한",
+  "Waiting": "대기 중",
+  "Live": "실시간",
+  "Stale": "화면 지연",
+  "Stalled": "화면 멈춤",
+  "No video": "오프라인",
+  "Controller": "제어 중",
+  "Read-only": "읽기 전용",
+  "Offline": "오프라인",
+  "watching": "화면 보는 중",
+  "Release failed": "해제 실패",
+  "Release unconfirmed": "해제 미확인",
+  "Session fault": "세션 오류",
+  "Session starting…": "세션 시작 중…",
+  "Session running": "세션 실행 중",
+  "Session paused": "세션 일시정지됨",
+  "Session stopping…": "세션 정지 중…",
+  "Focus view": "집중 화면",
+  "Focus": "집중 화면",
+  "Focus view: hide tools, keep status and STOP (C)": "집중 화면으로 전환합니다. 상태 표시와 비상 정지 버튼은 유지됩니다(C).",
+  "Details": "상세 정보",
+  "Details (D)": "상세 정보(D)",
+  "Fullscreen": "전체화면",
+  "Exit fullscreen": "전체화면 종료",
+  "Toggle fullscreen": "전체화면 전환",
+  "Fullscreen (F)": "전체화면(F)",
+  "Connection and help": "연결 도움말",
+  "Connection": "연결",
+  "Controller only. Release all input and stop the session now (Esc)": "제어 권한이 있을 때만 사용할 수 있습니다. 즉시 모든 입력을 해제하고 세션을 정지합니다(Esc).",
+  "STOP": "비상 정지",
+  "· Release all": "· 전체 해제",
+  "Session control": "세션 제어",
+  "Session": "세션",
+  "Idle": "대기",
+  "Starting": "시작 중",
+  "Running": "실행 중",
+  "Paused": "일시정지됨",
+  "Stopping": "정지 중",
+  "Stopped": "정지됨",
+  "Fault": "오류",
+  "Ready check": "준비 상태",
+  "Start": "시작",
+  "Pause": "일시정지",
+  "Resume": "재개",
+  "Take manual control": "수동 제어 전환",
+  "Manual takeover": "수동 제어 전환",
+  "Stop": "정지",
+  "Confirm stop": "정지 확인",
+  "Emergency release": "비상 해제",
+  "Stop the session, release all input and reset a fault. Acknowledged by the host.": "세션을 정지하고 모든 입력을 해제한 뒤 오류를 초기화합니다. 호스트에서 처리 결과를 알려 줍니다.",
+  "Source display": "원격 화면",
+  "Connection details": "연결 상세 정보",
+  "Round trip": "왕복 지연(RTT)",
+  "Control link": "링크 상태",
+  "Reconnects": "재연결 횟수",
+  "Video details": "화면 상세 정보",
+  "Video": "화면",
+  "Capture rate": "캡처",
+  "Stream rate": "스트림",
+  "Frame age on host": "프레임 지연",
+  "Resolution": "해상도",
+  "Host sees this stream": "호스트의 스트림 감지",
+  "Frame age is measured on the capture host. It does not include network transit or buffering delay.": "프레임 지연은 캡처 호스트에서 측정합니다. 네트워크 전송 시간과 버퍼링 지연은 제외됩니다.",
+  "Control details": "제어 상세 정보",
+  "Control": "제어",
+  "Keys held here": "누른 키",
+  "Buttons held here": "누른 버튼",
+  "Held on host": "호스트에서 눌린 입력",
+  "State sequence": "시퀀스",
+  "Host modes": "호스트 모드",
+  "Recent changes": "최근 변경 사항",
+  "Next step": "다음 단계",
+  "Save diagnostics exports a redacted report: states and counters only, never codes, addresses, input or frames.": "진단 저장 시 상태와 집계 수치만 기록합니다. 코드, 주소, 입력 내용, 화면 이미지는 포함하지 않습니다.",
+  "Manual input": "수동 입력",
+  "Pointer mode": "포인터 모드",
+  "Absolute": "절대 좌표",
+  "Relative": "상대 이동",
+  "Absolute: the pointer on the source display follows your pointer over the video.": "절대 좌표 모드에서는 영상 위의 포인터 위치에 맞춰 원격 포인터가 움직입니다.",
+  "Relative: your pointer is locked to the video and only movement is sent. Esc releases it.": "상대 이동 모드에서는 포인터를 영상에 고정하고 이동량만 전송합니다. Esc를 누르면 잠금이 해제됩니다.",
+  "Opens a fresh connection. A running session stops. Nothing is replayed.": "새로 연결하면 실행 중인 세션이 정지됩니다. 이전 입력은 재전송되지 않습니다.",
+  "Reconnect": "다시 연결",
+  "Reconnect for control": "다시 연결해 제어권 받기",
+  "Pair again": "다시 페어링",
+  "Enable input": "입력 켜기",
+  "Lock pointer": "포인터 잠금",
+  "Pause input": "입력 일시정지",
+  "Waiting for a connection.": "연결을 기다리는 중입니다.",
+  "Fill crops the edges. The absolute pointer cannot reach cropped areas.": "채우기 모드에서는 화면 가장자리가 잘립니다. 절대 좌표 모드의 포인터는 잘린 영역에 닿지 않습니다.",
+  "Edges cropped. Pointer cannot reach them.": "가장자리가 잘립니다. 잘린 영역은 포인터가 닿지 않습니다.",
+  "Touch screens can watch and use STOP. Keyboard and pointer control need a hardware keyboard and mouse.": "터치 화면에서는 화면 보기와 비상 정지만 가능합니다. 직접 제어하려면 키보드와 마우스가 필요합니다.",
+  "Quality": "화질",
+  "Lower presets use less data on slow links. Cycle quality with Q while paused.": "연결이 느리면 화질을 낮춰 데이터 사용량을 줄이세요. 입력을 일시정지한 상태에서 Q로 화질을 바꿀 수 있습니다.",
+  "Saver — least data · 640 px · 8 fps": "데이터 절약 — 최소 사용량 · 640 px · 8 fps",
+  "Low — slow or high-latency links · 854 px · 12 fps": "낮음 — 느린 연결용 · 854 px · 12 fps",
+  "Medium — balanced · 1280 px · 20 fps": "중간 — 균형 · 1280 px · 20 fps",
+  "Sharp — crisp text, fewer frames · 1920 px · 12 fps": "선명한 텍스트 — 해상도 우선 · 1920 px · 12 fps",
+  "High — fast links · 1920 px · 25 fps": "높음 — 빠른 연결용 · 1920 px · 25 fps",
+  "Special keys": "특수 키",
+  "Available when manual input can be enabled.": "수동 입력을 켤 수 있을 때 사용 가능합니다.",
+  "Paste text…": "텍스트 타이핑…",
+  "Cancel": "취소",
+  "Viewport": "화면 맞춤 방식",
+  "Cycle viewport with V. Fill crops the image. The absolute pointer cannot reach cropped margins.": "V로 화면 맞춤 방식을 바꿉니다. 채우기 모드에서는 가장자리가 잘리며 절대 좌표 모드의 포인터는 이 영역에 닿지 않습니다.",
+  "Fit": "맞춤",
+  "1:1": "원본(1:1)",
+  "Fill": "채우기",
+  "On-video status (H)": "화면에 상태 표시(H)",
+  "HUD": "HUD",
+  "Alert sound": "경고음",
+  "Save diagnostics": "진단 저장",
+  "Connection help": "연결 도움말",
+
+  // Help and typing dialogs
+  "Close help": "도움말 닫기",
+  "Opens a fresh connection.": "새로 연결합니다.",
+  "A running session stops.": "실행 중인 세션이 정지됩니다.",
+  "Nothing is replayed and input stays paused.": "이전 입력은 재전송되지 않으며 입력은 일시정지 상태로 유지됩니다.",
+  "Close this tab’s connection": "이 탭의 연결을 끊습니다.",
+  "Disconnect": "연결 끊기",
+  "Closes this tab’s connection,": "이 탭의 연결을 끊고",
+  "stops a running session": "실행 중인 세션을 정지한 뒤",
+  "and releases input. Pairing is kept.": "입력을 해제합니다. 페어링은 유지됩니다.",
+  "End pairing for this browser": "이 브라우저의 페어링을 해제합니다.",
+  "Sign out": "로그아웃",
+  "Ends pairing for this browser, including other tabs,": "이 브라우저의 모든 탭에서 페어링을 해제하고",
+  "and stops a running session": "실행 중인 세션을 정지합니다",
+  ". You will need the code again.": ". 다음 연결 시 코드가 다시 필요합니다.",
+  "Watch and control": "화면 확인 및 제어",
+  "Check live motion. Absolute follows your pointer over the video. Relative locks the pointer and sends movement only. Select Enable input or Lock pointer and wait for Input live. Only the focused display forwards keys.": "먼저 화면이 실시간으로 움직이는지 확인하세요. 절대 좌표 모드는 영상 위의 포인터 위치를, 상대 이동 모드는 포인터를 고정한 뒤 이동량만 전송합니다. 입력 켜기 또는 포인터 잠금을 선택하고 ‘입력 활성’이 표시될 때까지 기다리세요. 원격 화면에 포커스가 있을 때만 키 입력이 전송됩니다.",
+  "releases input and unlocks the pointer.": "키로 입력과 포인터 잠금을 해제하고",
+  "returns to the controls.": "키로 제어 버튼으로 돌아갑니다.",
+  "Start runs the host’s configured session. Pause reserves it for Resume. Take manual control ends a paused session. Select Stop twice to finish or Emergency release to interrupt immediately. Wait for Stopped and confirmed release before enabling input. Leaving the window, hiding the tab, STOP and Esc also stop a running session.": "시작을 누르면 호스트에 설정된 세션이 실행됩니다. 일시정지한 세션은 재개할 수 있습니다. 수동 제어 전환을 선택하면 일시정지한 세션이 종료됩니다. 세션을 종료하려면 정지를 두 번 누르세요. 즉시 중단하려면 비상 해제를 누르세요. 세션 정지와 입력 해제가 모두 확인된 뒤 입력을 켜세요. 다른 창으로 이동하거나 탭을 숨겨도 실행 중인 세션이 정지됩니다. 비상 정지와 Esc도 세션을 정지합니다.",
+  "One controller": "한 번에 한 탭만 제어 가능",
+  "Other tabs can watch. Reconnect for control once the controlling tab disconnects.": "다른 탭에서는 화면만 볼 수 있습니다. 제어 중인 탭의 연결이 끊긴 뒤 다시 연결하면 제어권을 받을 수 있습니다.",
+  "Slow or distant links": "연결이 느리거나 거리가 멀 때",
+  "Try Low or Saver first. If the control link goes silent, the host releases input and stops a running session. Reconnect and enable input again when the link is steady.": "먼저 화질을 ‘낮음’ 또는 ‘데이터 절약’으로 설정해 보세요. 제어 신호가 끊기면 호스트가 입력을 해제하고 실행 중인 세션을 정지합니다. 연결이 안정되면 다시 연결하고 입력을 켜세요.",
+  "Shortcuts while input is paused": "입력 일시정지 중 단축키",
+  "Fullscreen ·": "전체화면 ·",
+  "Details ·": "상세 정보 ·",
+  "HUD ·": "HUD ·",
+  "Viewport ·": "화면 맞춤 ·",
+  "Quality ·": "화질 ·",
+  "Focus view. Quality shortcuts pause while the session starts, runs or stops. Press": "집중 화면. 세션을 시작하거나 실행하거나 정지하는 동안에는 화질 단축키를 사용할 수 없습니다. 원격 화면에 포커스를 두고",
+  "on the focused display to enable input.": "키를 누르면 입력이 켜집니다.",
+  "Type on the source display": "원격 화면에 텍스트 입력",
+  "Verify live motion, a US keyboard layout and Caps Lock off on the source display. Input will pause after typing. Esc or STOP cancels.": "원격 화면이 실시간으로 움직이고 키보드가 미국 영어 배열이며 Caps Lock이 꺼져 있는지 확인하세요. 타이핑이 끝나면 입력이 일시정지됩니다. Esc 또는 비상 정지로 취소할 수 있습니다.",
+  "Text to type": "입력할 텍스트",
+  "Enter supported text and check manual input availability.": "지원하는 문자를 입력하고 수동 입력이 가능한지 확인하세요.",
+  "Enable and type on source display": "입력 켜고 원격 화면에 타이핑",
+
+  // Session and input status
+  "Only the controller can send commands.": "제어 권한이 있어야 명령을 보낼 수 있습니다.",
+  "This command is unavailable in the current state.": "현재 상태에서는 이 명령을 사용할 수 없습니다.",
+  "While running, use Stop or Emergency release first.": "실행 중에는 먼저 정지 또는 비상 해제를 선택하세요.",
+  "Command arrived out of order.": "명령이 순서대로 도착하지 않았습니다.",
+  "Command ID already used.": "이미 사용된 명령 ID입니다.",
+  "Capture unavailable or stale.": "화면을 캡처할 수 없거나 영상이 지연되고 있습니다.",
+  "Session engine stopped unexpectedly.": "세션 엔진이 예기치 않게 정지했습니다.",
+  "Session engine timed out.": "세션 엔진의 응답 시간이 초과되었습니다.",
+  "Session engine failed.": "세션 엔진에 오류가 발생했습니다.",
+  "Input unavailable. Check the input device.": "입력을 사용할 수 없습니다. 입력 장치를 확인하세요.",
+  "Release timed out. Check the capture host.": "해제 확인 시간이 초과되었습니다. 캡처 호스트를 확인하세요.",
+  "Release unconfirmed. Check the capture host.": "입력 해제가 확인되지 않았습니다. 캡처 호스트를 확인하세요.",
+  "Last host release sent": "호스트 해제 전송 완료",
+  "Host release pending…": "호스트 해제 확인 중…",
+  "Host release failed. Check the bridge.": "해제 실패. 입력 장치 연결을 확인하세요.",
+  "Host release unknown": "호스트 해제 상태 미확인",
+  "Not connected to the capture host.": "캡처 호스트에 연결되지 않았습니다.",
+  "Not connected to the capture host. Nothing is replayed after reconnecting.": "캡처 호스트에 연결되지 않았습니다. 다시 연결해도 이전 입력은 재전송되지 않습니다.",
+  "Read-only. Another tab may have control.": "읽기 전용입니다. 다른 탭에서 제어 중일 수 있습니다.",
+  "This host has not reported a session.": "이 호스트에서 아직 세션 정보를 보내지 않았습니다.",
+  "Waiting for the host to confirm the last command…": "호스트에서 마지막 명령을 확인하는 중…",
+  "Waiting for the host to confirm input release…": "호스트에서 입력 해제를 확인하는 중…",
+  "Input stays blocked until the host confirms release.": "호스트에서 해제를 확인할 때까지 입력이 차단됩니다.",
+  "The host could not confirm releasing input. Check the source display. Control returns after the capture host restarts.": "호스트에서 입력 해제를 확인하지 못했습니다. 원격 화면을 확인하세요. 캡처 호스트를 재시작해야 다시 제어할 수 있습니다.",
+  "Host release is not confirmed yet.": "아직 호스트의 입력 해제가 확인되지 않았습니다.",
+  "Waiting for live video.": "실시간 영상을 기다리고 있습니다.",
+  "Video is stale. Waiting for fresh frames.": "영상이 지연되어 새 프레임을 기다리고 있습니다.",
+  "The host sees no progress on this video stream yet.": "호스트에서 아직 영상 전송을 확인하지 못했습니다.",
+  "Pause manual input before starting a session.": "세션을 시작하기 전에 수동 입력을 일시정지하세요.",
+  "Start a session first.": "먼저 세션을 시작하세요.",
+  "Starting the host session…": "호스트 세션을 시작하는 중…",
+  "Manual input is blocked while the session runs.": "세션 실행 중에는 수동 입력이 차단됩니다.",
+  "Resume continues the session. Take manual control ends it.": "재개하면 세션이 계속됩니다. 수동 제어로 전환하면 세션이 종료됩니다.",
+  "Stopping. Waiting for the host to release input…": "정지 중입니다. 호스트가 입력을 해제할 때까지 기다려 주세요.",
+  "The session has stopped.": "세션이 정지되었습니다.",
+  "Session fault. Use Emergency release to reset.": "세션 오류가 발생했습니다. 비상 해제를 눌러 초기화하세요.",
+  "Not available right now.": "지금은 사용할 수 없습니다.",
+  "The host reported a fault.": "호스트에서 오류가 발생했습니다.",
+  "Check the capture host, then use Emergency release to reset.": "캡처 호스트를 확인한 뒤 비상 해제를 눌러 초기화하세요.",
+  "Ready. Start runs the host's configured session.": "준비 완료. 시작을 누르면 호스트에 설정된 세션이 실행됩니다.",
+  "Ready. Start runs the host's configured session (engine: {0}).": "준비 완료. 시작을 누르면 호스트에 설정된 세션이 실행됩니다({0} 엔진).",
+  "Not connected": "연결 안 됨",
+  "Blocked: release unconfirmed": "해제 미확인 · 입력 차단",
+  "Watching only": "읽기 전용",
+  "Blocked: session fault": "세션 오류 · 입력 차단",
+  "Unavailable during session": "수동 입력 꺼짐",
+  "Waiting for the host…": "호스트 응답 대기 중…",
+  "Enabling input…": "입력 활성화 중…",
+  "Input live": "입력 활성",
+  "Input paused": "입력 일시정지됨",
+  "Stop the session first, or pause it and take manual control.": "세션을 정지하거나 일시정지한 뒤 수동 제어로 전환하세요.",
+  "Waiting for the host to enable input…": "호스트에서 입력을 허용할 때까지 기다리는 중…",
+  "Waiting for pointer lock…": "포인터 잠금 대기 중…",
+  "Video is stale.": "영상이 지연되고 있습니다.",
+  "The host sees no progress on this video stream.": "호스트에서 영상 전송이 멈췄습니다.",
+  "Capture is unavailable on the host.": "호스트에서 화면을 캡처할 수 없습니다.",
+  "Waiting for the host to allow manual input.": "호스트에서 수동 입력을 허용할 때까지 기다리고 있습니다.",
+  "Pairing ended. Pair this device again.": "페어링이 해제되었습니다. 이 기기를 다시 페어링하세요.",
+  "Disconnected. Select Reconnect to continue.": "연결이 끊겼습니다. 계속하려면 다시 연결을 선택하세요.",
+  "Connection lost. Reconnecting…": "연결이 끊겼습니다. 다시 연결하는 중…",
+  "Connecting to the capture host…": "캡처 호스트에 연결하는 중…",
+  "Video unavailable. Retrying…": "화면을 불러올 수 없습니다. 재시도 중…",
+  "Waiting for video…": "화면 대기 중…",
+  "Video is not updating. Input is paused.": "화면이 갱신되지 않아 입력을 일시정지했습니다.",
+  "The video stream has stalled.": "영상 연결 없음",
+  "Pair this device again with the code from the host operator.": "호스트 담당자에게 받은 코드로 이 기기를 다시 페어링하세요.",
+  "Select Reconnect. Nothing is replayed after reconnecting and input stays paused.": "다시 연결을 선택하세요. 이전 입력은 재전송되지 않으며 입력은 일시정지 상태로 유지됩니다.",
+  "The app retries on its own. Nothing is replayed after reconnecting and input stays paused.": "자동으로 다시 연결합니다. 이전 입력은 재전송되지 않으며 입력은 일시정지 상태로 유지됩니다.",
+  "{0} Check the capture host. When it is safe, use Emergency release to reset.": "{0} 캡처 호스트를 확인하고 안전한 상태에서 비상 해제를 눌러 초기화하세요.",
+  "Another tab may have control. Reconnect when it disconnects.": "다른 탭에서 제어 중일 수 있습니다. 해당 탭의 연결이 끊긴 뒤 다시 연결하세요.",
+  "Waiting for the host to confirm release. Start and manual input stay blocked until it does.": "호스트에서 해제를 확인할 때까지 세션 시작과 수동 입력이 차단됩니다.",
+  "Video is not updating. Check the capture host and the link. Enable input again once the picture moves.": "화면이 갱신되지 않습니다. 캡처 호스트와 연결 상태를 확인하고 영상이 움직이면 입력을 다시 켜세요.",
+  "No action needed.": "별도 조치가 필요하지 않습니다.",
+
+  // Measurements, host replies and notices
+  "{0} ms · worst {1} ms": "{0} ms · 최대 {1} ms",
+  "Unsteady. If no heartbeat reaches the host for {0} s, the host releases input and stops a running session.": "불안정. {0}초 동안 제어 신호가 도착하지 않으면 호스트가 입력을 해제하고 실행 중인 세션을 정지합니다.",
+  "Steady": "안정",
+  "{0} × {1} shown": "표시 {0} × {1}",
+  "{0} × {1} shown · source {2} × {3}": "표시 {0} × {1} · 원본 {2} × {3}",
+  "Not reported": "정보 없음",
+  "Yes": "예",
+  "No": "아니요",
+  "{0} keys · {1} buttons": "키 {0}개 · 버튼 {1}개",
+  "The stream delivers {0} of {1} frames per second. The link or the host encoder is the limit. Try Low or Saver.": "초당 {1}프레임 중 {0}프레임만 전송됩니다. 네트워크나 호스트의 인코딩 속도가 느립니다. 화질을 ‘낮음’ 또는 ‘데이터 절약’으로 바꿔 보세요.",
+  "Round trip is high. Pointer and video will lag. Try Low or Saver.": "왕복 지연이 커서 포인터와 영상이 늦게 반응합니다. 화질을 ‘낮음’ 또는 ‘데이터 절약’으로 바꿔 보세요.",
+  "High latency. The pointer will feel delayed. Try Low or Saver.": "지연이 커서 포인터가 늦게 반응합니다. 화질을 ‘낮음’ 또는 ‘데이터 절약’으로 바꿔 보세요.",
+  "Start the host session": "호스트 세션 시작",
+  "Pause the session": "세션 일시정지",
+  "Select twice within five seconds to stop": "5초 안에 두 번 누르면 정지합니다.",
+  "End the paused session and release input": "일시정지한 세션을 종료하고 입력을 해제합니다.",
+  "Not controller": "제어 권한 없음",
+  "Live video": "실시간 영상",
+  "No live video": "실시간 영상 없음",
+  "Release confirmed": "해제 확인",
+  "Engine: {0}": "{0} 엔진",
+  "Engine: not reported": "엔진 정보 없음",
+  "Enable keyboard and pointer control": "키보드와 포인터 제어를 켭니다.",
+  "Capture {0} · Manual {1} · Engine {2}": "{0} 캡처 · 수동 입력({1}) · {2} 엔진",
+  "fake": "가상",
+  "local": "로컬",
+  "synthetic": "가상",
+  "physical": "실제 장치",
+  "off": "꺼짐",
+  "uvc": "UVC",
+  "Check the capture host before using Emergency release to reset.": "캡처 호스트를 확인한 뒤 비상 해제를 눌러 초기화하세요.",
+  "Ending the paused session. Waiting for input release…": "일시정지한 세션을 종료합니다. 입력 해제 대기 중…",
+  "Waiting for the session to stop and release input…": "세션 정지와 입력 해제를 기다리는 중…",
+  "Take manual control ends the paused session.": "수동 제어로 전환하면 일시정지한 세션이 종료됩니다.",
+  "For manual input, use Stop or Emergency release first.": "수동 입력을 사용하려면 먼저 정지 또는 비상 해제를 선택하세요.",
+  "Stop the session to enable manual input.": "수동 입력을 켜려면 세션을 정지하세요.",
+  "The host released input after a gap in the control link and stopped any running session. Enable input again when the link is steady.": "제어 신호가 끊겨 호스트가 입력을 해제하고 실행 중인 세션을 정지했습니다. 연결이 안정되면 입력을 다시 켜세요.",
+  "Wait for live video before enabling input.": "실시간 영상이 표시된 뒤 입력을 켜세요.",
+  "Enable input when you are ready.": "준비되면 입력을 켜세요.",
+  "Session fault.": "세션 오류가 발생했습니다.",
+  "{0} requested…": "{0} 요청 중…",
+  "{0} accepted.": "{0} 요청을 수락했습니다.",
+  "{0} rejected. {1}": "{0} 요청이 거부되었습니다. {1}",
+  "Check the session state.": "세션 상태를 확인하세요.",
+  "Session command unconfirmed. Check the capture host.": "세션 명령의 처리 결과를 확인하지 못했습니다. 캡처 호스트를 확인하세요.",
+  "Input paused. This tab has no control.": "입력을 일시정지했습니다. 이 탭에는 제어 권한이 없습니다.",
+  "Input paused. Host confirmation unavailable.": "입력을 일시정지했습니다. 호스트의 확인을 받지 못했습니다.",
+  "Release requested. Waiting for the host…": "해제를 요청했습니다. 호스트 응답 대기 중…",
+  "Release unconfirmed. Check the connection before resuming.": "해제가 확인되지 않았습니다. 재개하기 전에 연결 상태를 확인하세요.",
+  "Input enable unconfirmed. Check the connection.": "입력 활성화를 확인하지 못했습니다. 연결 상태를 확인하세요.",
+  "Esc releases all input. Tab returns to the controls.": "Esc로 모든 입력을 해제하고 Tab으로 제어 버튼으로 돌아갑니다.",
+  "Pointer lock was declined. Try again or select Absolute.": "포인터 잠금이 거부되었습니다. 다시 시도하거나 절대 좌표를 선택하세요.",
+  "Capture timing unavailable or at least two seconds old. Input paused.": "캡처 시각을 확인할 수 없거나 영상이 2초 이상 지연되어 입력을 일시정지했습니다.",
+  "Video missing or stale. Input paused. Check the live view before enabling again.": "영상이 없거나 지연되어 입력을 일시정지했습니다. 실시간 화면을 확인한 뒤 다시 켜세요.",
+  "Video was interrupted. Verify motion and enable input again.": "영상이 끊겼습니다. 화면이 움직이는지 확인한 뒤 입력을 다시 켜세요.",
+  "Release unconfirmed. Check the capture host and input device.": "입력 해제가 확인되지 않았습니다. 캡처 호스트와 입력 장치를 확인하세요.",
+  "Manual input paused. Check live video and enable input again.": "수동 입력을 일시정지했습니다. 실시간 영상을 확인한 뒤 입력을 다시 켜세요.",
+  "Manual input unavailable during a session.": "세션 중에는 수동 입력을 사용할 수 없습니다.",
+  "The host rejected a request. Check the connection and input settings.": "호스트가 요청을 거부했습니다. 연결과 입력 설정을 확인하세요.",
+  "Input paused. Check live video and enable input again.": "입력을 일시정지했습니다. 실시간 영상을 확인한 뒤 입력을 다시 켜세요.",
+  "Host sent release. Check the session state.": "호스트가 해제 신호를 전송했습니다. 세션 상태를 확인하세요.",
+  "Connection lost. Retrying in {0} s.": "연결이 끊겼습니다. {0}초 후 다시 시도합니다.",
+  "Input paused. Reconnect to start a new session.": "입력을 일시정지했습니다. 새 세션을 시작하려면 다시 연결하세요.",
+  "The session ended.": "세션이 종료되었습니다.",
+  "Please pair this browser again.": "이 브라우저를 다시 페어링하세요.",
+  "Checking the connection…": "연결 상태 확인 중…",
+  "Fullscreen could not start. Check browser permissions.": "전체화면으로 전환할 수 없습니다. 브라우저 권한을 확인하세요.",
+  "Disconnected. Sign-out could not be confirmed. Clear site data before leaving this browser.": "연결이 끊겨 로그아웃 여부를 확인할 수 없습니다. 이 브라우저를 닫기 전에 사이트 데이터를 삭제하세요."
+});
+
+function initialLanguage(shell, browser) {
+  if (shell?.initialLang === "en" || shell?.initialLang === "ko") return shell.initialLang;
+  return !browser?.webdriver && /^ko\b/i.test(browser?.language || "") ? "ko" : "en";
+}
+
+// The English source stays local to this page. Translate labels at the point
+// of display so control state, protocol messages and exported data stay stable.
+function createLanguage(initial) {
+  let lang = initial;
+  const listeners = new Set();
+  function label(value) {
+    return lang === "ko" && Object.hasOwn(korean, value) ? korean[value] : value;
+  }
+  function t(source, ...values) {
+    if (Array.isArray(source)) return t(...source);
+    const pattern = label(source);
+    return values.length ? pattern.replace(/\{(\d+)\}/g, (_, i) => label(values[i])) : pattern;
+  }
+  function setLang(next) {
+    if (next !== "ko" && next !== "en") return false;
+    if (lang !== next) {
+      lang = next;
+      for (const render of listeners) render(lang);
+    }
+    return true;
+  }
+  return Object.freeze({get lang() { return lang; }, t, setLang,
+    subscribe(render) { listeners.add(render); return () => listeners.delete(render); }});
+}
+const consoleLanguage = createLanguage(initialLanguage(
+  typeof window === "undefined" ? null : window.operatorShell,
+  typeof navigator === "undefined" ? null : navigator));
+
+const originalTitles = new WeakMap();
+function mountLanguage() {
+  window.ConsoleI18n = consoleLanguage;
+  const button = byId("lang-toggle");
+  const labels = [];
+  // Capture only the initial markup, before any pairing, typing or host data.
+  // Text nodes preserve icons, keyboard shortcuts and emphasis in rich labels.
+  const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const english = node.data;
+    const key = node.parentElement.matches("#help span") ? "Connection help" : english.trim().replace(/\s+/g, " ");
+    if (Object.hasOwn(korean, key)) {
+      labels.push(lang => {
+        if (node.isConnected) node.data = lang === "ko" ? english.replace(english.trim(), korean[key]) : english;
+      });
+    }
+  }
+  for (const name of ["title", "aria-label", "placeholder", "alt"]) {
+    for (const el of document.querySelectorAll("[" + name + "]")) {
+      const source = el.getAttribute(name);
+      if (name === "title") originalTitles.set(el, source);
+      labels.push(() => el.setAttribute(name, consoleLanguage.t(source)));
+    }
+  }
+  function render(lang) {
+    document.documentElement.lang = lang;
+    for (const apply of labels) apply(lang);
+    button.lang = lang === "ko" ? "en" : "ko";
+    button.textContent = lang === "ko" ? "EN" : "한국어";
+    button.title = lang === "ko" ? "English" : "한국어";
+  }
+  button.addEventListener("click", () => consoleLanguage.setLang(button.lang));
+  window.addEventListener("operator-language", event => consoleLanguage.setLang(event.detail));
+  consoleLanguage.subscribe(render);
+  render(consoleLanguage.lang);
+}
+
 function post(path, body) {
   return fetch(path, {
     method: "POST", cache: "no-store", mode: "same-origin", redirect: "error",
@@ -13,14 +401,20 @@ function post(path, body) {
 function pairing(form) {
   const code = byId("code");
   const submit = form.querySelector("button");
-  const message = byId("pair-error");
+  let pending = "", failure = "";
+  function render() {
+    byId("pair-status").textContent = consoleLanguage.t(pending);
+    byId("pair-error").textContent = consoleLanguage.t(failure);
+  }
+  consoleLanguage.subscribe(render);
   window.addEventListener("pagehide", () => { code.value = ""; });
   form.addEventListener("submit", async event => {
     event.preventDefault();
     if (submit.disabled || !code.value.trim()) return;
     submit.disabled = true;
-    byId("pair-status").textContent = "Contacting the capture host…";
-    message.textContent = "";
+    pending = "Contacting the capture host…";
+    failure = "";
+    render();
     try {
       const request = post("/api/pair", {code: code.value.trim()});
       code.value = "";
@@ -29,13 +423,14 @@ function pairing(form) {
         location.replace("/");
         return;
       }
-      message.textContent = response.status === 429
+      failure = response.status === 429
         ? "Too many attempts. Wait a minute before trying again."
         : "Pairing failed. Check the code and try again.";
     } catch {
-      message.textContent = "Could not reach the capture host. Check the connection.";
+      failure = "Could not reach the capture host. Check the connection.";
     }
-    byId("pair-status").textContent = "";
+    pending = "";
+    render();
     submit.disabled = false;
     code.focus();
   });
@@ -175,7 +570,7 @@ function resumeReason(m) {
 function faultCause(m) {
   return sessionReasons[m.session?.last_error] || "The host reported a fault.";
 }
-function actionReason(m) {
+function actionReason(m, format = consoleLanguage.t) {
   if (!m.connected) return reasons.offline + " Nothing is replayed after reconnecting.";
   if (m.release === "failed") return reasons.release_failed;
   if (!m.controller) return reasons.viewer;
@@ -186,7 +581,8 @@ function actionReason(m) {
   if (!["idle", "stopped"].includes(state)) return reasonText("session_" + state);
   const reason = startReason(m);
   if (reason) return reasonText(reason);
-  return "Ready. Start runs the host's configured session" + (m.engine ? " (engine: " + m.engine + ")." : ".");
+  return m.engine ? format("Ready. Start runs the host's configured session (engine: {0}).", m.engine) :
+    "Ready. Start runs the host's configured session.";
 }
 
 function manualState(m) {
@@ -255,13 +651,13 @@ function stageNote(m) {
   return "";
 }
 
-function guidance(m) {
+function guidance(m, format = consoleLanguage.t) {
   if (m.link === "pairing_required") return "Pair this device again with the code from the host operator.";
   if (!m.connected) return (m.link === "disconnected" ? "Select Reconnect." : "The app retries on its own.") +
     " Nothing is replayed after reconnecting and input stays paused.";
   if (m.release === "failed") return reasons.release_failed;
-  if (m.session?.state === "fault") return faultCause(m) +
-    " Check the capture host. When it is safe, use Emergency release to reset.";
+  if (m.session?.state === "fault") return format(
+    "{0} Check the capture host. When it is safe, use Emergency release to reset.", faultCause(m));
   if (!m.controller) return "Another tab may have control. Reconnect when it disconnects.";
   if (m.release && m.release !== "sent") return "Waiting for the host to confirm release. Start and manual input stay blocked until it does.";
   if (["stale", "stalled"].includes(videoState(m).code)) {
@@ -350,9 +746,29 @@ function workstation() {
     shown.set(key, value);
     return true;
   }
+  // Keep one source per translated property, including transient messages.
+  // A language change never replays a command or restarts a timeout.
+  const sources = new Map();
+  const message = (...parts) => parts;
   function put(id, prop, value) {
+    if (prop === "title" || prop === "textContent") {
+      const key = id + "\n" + prop;
+      if (sources.get(key) === value && sources.has(key)) return;
+      sources.set(key, value);
+      value = consoleLanguage.t(value);
+    }
     if (changed(id, prop, value)) byId(id)[prop] = value;
   }
+  consoleLanguage.subscribe(() => {
+    for (const [key, source] of sources) {
+      const [id, prop] = key.split("\n");
+      const value = consoleLanguage.t(source);
+      shown.set(key, value);
+      byId(id)[prop] = value;
+    }
+    image.alt = consoleLanguage.t("Source display");
+    staleRect();
+  });
   function mark(id, name, value) {
     if (changed(id, "data-" + name, value)) byId(id).dataset[name] = value;
   }
@@ -424,20 +840,23 @@ function workstation() {
     if (!detailsOpen) return;
     const {link: health, transit} = wan();
     const source = summary?.capture;
-    text("d-rtt", samples.length ? stats.rtt_ms + " ms · worst " + Math.max(...samples) + " ms" : "—");
-    text("d-link", health === "unsteady" ? "Unsteady. If no heartbeat reaches the host for " +
-      (summary?.deadman_ms ?? 800) / 1000 + " s, the host releases input and stops a running session." :
+    text("d-rtt", samples.length ? message("{0} ms · worst {1} ms", stats.rtt_ms, Math.max(...samples)) : "—");
+    text("d-link", health === "unsteady" ? message(
+      "Unsteady. If no heartbeat reaches the host for {0} s, the host releases input and stops a running session.",
+      (summary?.deadman_ms ?? 800) / 1000) :
       health === "steady" ? "Steady" : "—");
     text("d-reconnects", reconnects);
-    text("d-res", videoReady ? image.naturalWidth + " × " + image.naturalHeight + " shown" +
-      (source?.width ? " · source " + source.width + " × " + source.height : "") : "—");
+    text("d-res", !videoReady ? "—" : source?.width ?
+      message("{0} × {1} shown · source {2} × {3}", image.naturalWidth, image.naturalHeight, source.width, source.height) :
+      message("{0} × {1} shown", image.naturalWidth, image.naturalHeight));
     text("d-view", hostView === undefined ? "Not reported" : hostView ? "Yes" : "No");
-    text("d-held", stats.held_keys == null ? "—" : stats.held_keys + " keys · " + stats.held_buttons + " buttons");
+    text("d-held", stats.held_keys == null ? "—" : message("{0} keys · {1} buttons", stats.held_keys, stats.held_buttons));
     const fps = presets[byId("quality").value].fps;
-    text("d-hint", transit === "slow" ? "The stream delivers " + stats.stream_fps + " of " +
-      Math.min(fps, stats.capture_fps || fps) + " frames per second. The link or the host encoder is the limit. Try Low or Saver." :
+    text("d-hint", transit === "slow" ? message(
+      "The stream delivers {0} of {1} frames per second. The link or the host encoder is the limit. Try Low or Saver.",
+      stats.stream_fps, Math.min(fps, stats.capture_fps || fps)) :
       level === "poor" ? "Round trip is high. Pointer and video will lag. Try Low or Saver." : "");
-    text("d-guide", guidance(m));
+    text("d-guide", guidance(m, message));
   }
   function rtt(ms) {
     if (ms != null) {
@@ -470,7 +889,7 @@ function workstation() {
     put("session-takeover", "disabled", !access().takeover);
     put("session-stop", "disabled", !available || !["running", "paused"].includes(session.state));
     put("session-emergency", "disabled", !owner);
-    line("action-reason", actionReason(m));
+    line("action-reason", actionReason(m, message));
     put("session-start", "title", start ? reasonText(startReason(m)) : "Start the host session");
     put("session-resume", "title", resume ? reasonText(resumeReason(m)) : reasons.session_paused);
     const busy = m.releasing ? reasons.release_pending : reasons.pending;
@@ -481,7 +900,7 @@ function workstation() {
     check("ready-control", controller, "Controller", "Not controller");
     check("ready-video", liveVideo, "Live video", "No live video");
     check("ready-release", m.release === "sent", "Release confirmed", "Release unconfirmed");
-    check("ready-engine", m.engine ? true : null, "Engine: " + m.engine, "Engine: not reported");
+    check("ready-engine", m.engine ? true : null, message("Engine: {0}", m.engine), "Engine: not reported");
   }
   function controls() {
     if (videoReady && !stale && hostView !== false && !videoBlocked()) streamSeen = true;
@@ -588,7 +1007,7 @@ function workstation() {
     clearTimeout(ackTimer);
     waiting = id;
     clearInput();
-    line("session-note", sessionLabels[name] + " requested…");
+    line("session-note", message("{0} requested…", sessionLabels[name]));
     ackTimer = setTimeout(() => {
       settleCommand({ok: false, reason: "timeout"});
       lost();
@@ -605,8 +1024,8 @@ function workstation() {
     showSession(data.session);
     const label = sessionLabels[data.command];
     if (!data.ok) chrome(false);
-    line("session-note", data.ok ? label + " accepted." :
-      label + " rejected. " + (sessionReasons[data.reason] || "Check the session state."));
+    line("session-note", data.ok ? message("{0} accepted.", label) :
+      message("{0} rejected. {1}", label, sessionReasons[data.reason] || "Check the session state."));
     controls();
   }
 
@@ -864,7 +1283,7 @@ function workstation() {
       manual = data.manual;
       viewId = data.view_id;
       text("host-modes", modes
-        ? "Capture " + modes.capture + " · Manual " + modes.manual + " · Engine " + modes.engine : "");
+        ? message("Capture {0} · Manual {1} · Engine {2}", modes.capture, modes.manual, modes.engine) : "");
       if (!stale) error("");
       ownership(data.controller);
       if (data.session) showSession(data.session);
@@ -1000,7 +1419,7 @@ function workstation() {
     drop();
     const delay = retryDelay(failures++);
     connection("Reconnecting");
-    notice("Connection lost. Retrying in " + delay / 1000 + " s.");
+    notice(message("Connection lost. Retrying in {0} s.", delay / 1000));
     reconnectTimer = setTimeout(connect, delay);
   }
 
@@ -1277,12 +1696,13 @@ function workstation() {
   }
   byId("quality").addEventListener("change", startVideo);
   for (const mode of ["abs", "rel"]) {
+    const pointerTitle = originalTitles.get(byId(mode)) ?? byId(mode).title;
     byId(mode).addEventListener("click", () => {
       release();
       relative = mode === "rel";
       aria("abs", "aria-pressed", !relative);
       aria("rel", "aria-pressed", relative);
-      if (!releaseTimer) notice(byId(mode).title);
+      if (!releaseTimer) notice(pointerTitle);
       controls();
     });
   }
@@ -1332,8 +1752,7 @@ function workstation() {
         return;
       }
     } catch { /* Keep the view blank even if the request fails. */ }
-    byId("logout-error").textContent =
-      "Disconnected. Sign-out could not be confirmed. Clear site data before leaving this browser.";
+    text("logout-error", "Disconnected. Sign-out could not be confirmed. Clear site data before leaving this browser.");
     logout.disabled = false;
   });
   const pick = (source, fields) => source
@@ -1435,5 +1854,8 @@ function workstation() {
 
 if (typeof document === "undefined") {
   module.exports = {presets, retryDelay, framePoint, wheelNotches, browserShortcut, inputPolicy, releaseLabel};
-} else if (byId("pair")) pairing(byId("pair"));
-else if (byId("surface")) workstation();
+} else {
+  if (document.documentElement) mountLanguage();
+  if (byId("pair")) pairing(byId("pair"));
+  else if (byId("surface")) workstation();
+}

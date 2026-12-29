@@ -1,5 +1,31 @@
 "use strict";
 
+// The export keeps the original event tokens. Only the six on-screen rows use these labels.
+const timelineLabels = {
+  link_connecting: ["Connecting", "연결 중"],
+  link_connected: ["Connected", "연결됨"],
+  link_reconnecting: ["Connection lost, reconnecting", "연결 끊김 · 재연결 중"],
+  link_disconnected: ["Disconnected", "연결 끊김"],
+  link_pairing_required: ["Pairing ended", "페어링 종료"],
+  role_controller: ["This tab has control", "이 탭에서 제어 중"],
+  role_viewer: ["This tab is read-only", "이 탭은 읽기 전용"],
+  session_idle: ["Session idle", "세션 대기"],
+  session_starting: ["Session starting", "세션 시작 중"],
+  session_running: ["Session running", "세션 실행 중"],
+  session_paused: ["Session paused", "세션 일시정지됨"],
+  session_stopping: ["Session stopping", "세션 정지 중"],
+  session_stopped: ["Session stopped", "세션 정지됨"],
+  session_fault: ["Session fault", "세션 오류"],
+  release_unknown: ["Host release unknown", "호스트 입력 해제 미확인"],
+  release_pending: ["Host release pending", "호스트 입력 해제 확인 중"],
+  release_sent: ["Host release sent", "호스트 입력 해제 전송 완료"],
+  release_failed: ["Host release failed", "호스트 입력 해제 실패"],
+  alert_none: ["Alert cleared", "경고 해제"],
+  alert_offline: ["Alert: offline", "오프라인 경고"],
+  alert_stale: ["Alert: stale video", "화면 지연 경고"],
+  alert_fault: ["Alert: fault", "오류 경고"]
+};
+
 const ConsoleDiag = (() => {
   const states = "idle starting running paused stopping stopped fault";
   const links = "connecting connected reconnecting disconnected pairing_required";
@@ -66,27 +92,18 @@ const ConsoleDiag = (() => {
     });
   }
   function mount(core) {
-    const labels = {
-      link_connecting: "Connecting", link_connected: "Connected", link_reconnecting: "Connection lost, reconnecting",
-      link_disconnected: "Disconnected", link_pairing_required: "Pairing ended",
-      role_controller: "This tab has control", role_viewer: "This tab is read-only",
-      session_idle: "Session idle", session_starting: "Session starting", session_running: "Session running",
-      session_paused: "Session paused", session_stopping: "Session stopping", session_stopped: "Session stopped",
-      session_fault: "Session fault", release_unknown: "Host release unknown", release_pending: "Host release pending",
-      release_sent: "Host release sent", release_failed: "Host release failed",
-      alert_none: "Alert cleared", alert_offline: "Alert: offline", alert_stale: "Alert: stale video", alert_fault: "Alert: fault"
-    };
+    const i18n = window.ConsoleI18n, origin = Date.now() - performance.now();
     const details = document.getElementById("details"), rows = document.getElementById("timeline").children;
     document.getElementById("d-recent").hidden = false;
     let painted;
     function timeline() {
       if (details.hidden || painted === events.at(-1)) return;
       painted = events.at(-1);
-      const origin = Date.now() - performance.now();
+      const lang = i18n?.lang === "ko" ? 1 : 0;
       for (let i = 0; i < rows.length; i++) {
         const entry = events.at(-1 - i);
         const time = entry && new Date(origin + entry.t_ms).toTimeString().slice(0, 8);
-        const label = entry ? time + " " + labels[entry.event] : "";
+        const label = entry ? time + " " + timelineLabels[entry.event][lang] : "";
         if (rows[i].textContent !== label) rows[i].textContent = label;
       }
     }
@@ -105,6 +122,10 @@ const ConsoleDiag = (() => {
       timeline();
     }
     core.subscribe(record);
+    i18n?.subscribe(() => {
+      painted = null;
+      timeline();
+    });
     record();
     if (window.operatorShell?.version === 1) return;
     const button = document.getElementById("diag-export");
