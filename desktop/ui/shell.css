@@ -124,8 +124,20 @@ input[type=checkbox] { width: 16px; height: 16px; min-height: 0; margin: 0 }
 #once + p { padding-bottom: 14px; margin-bottom: 15px; border-bottom: 1px solid var(--edge) }
 form .row { margin-top: 10px }
 form .alerts { flex-wrap: wrap; gap: 0 18px; margin-top: 0 }
-#error { color: var(--danger-text); margin-block: 12px }
+#error:not(:empty) { color: var(--danger-text); margin-block: 12px }
 
+/* Keep Save host in view on shorter laptops without reducing control sizes. */
+@media (min-width: 941px) and (max-height: 919px) {
+  main { padding-block: 12px }
+  .intro { margin-bottom: 12px }
+  .intro div { display: flex; align-items: baseline; gap: 12px }
+  form { padding-block: 14px }
+  form h2 { margin-bottom: 8px }
+  form label { margin-block: 4px }
+  #once { margin-top: 0 }
+  #once + p { padding-bottom: 8px; margin-bottom: 8px }
+  form .row { margin-top: 6px }
+}
 @media (max-width: 1190px) {
   header nav button:has(svg) { display: grid; place-items: center; padding-inline: 8px }
   nav svg { display: block }

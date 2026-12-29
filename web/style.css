@@ -29,7 +29,8 @@ button, input, select, kbd, textarea {
   border-radius: var(--radius); padding: 4px 11px;
 }
 button, select { min-height: var(--ctl); cursor: pointer }
-button { display: inline-flex; justify-content: center; align-items: center; gap: 6px; font-weight: 600 }
+button { display: inline-flex; justify-content: center; align-items: center; gap: 6px; font-weight: 600;
+  overflow-wrap: normal }
 button:enabled:hover, select:hover { border-color: var(--muted); filter: brightness(1.12) }
 button:enabled:active { filter: brightness(.92) }
 button:disabled { opacity: .55; cursor: default }
@@ -67,6 +68,7 @@ dialog strong { color: var(--ink) }
   gap: 14px; padding-block: 18px; border-bottom: 1px solid var(--edge) }
 kbd { padding: 1px 4px; font: var(--mono); border-radius: 4px }
 .actions { margin-top: 22px }
+.actions button:not(.primary) { flex: none }
 #paste textarea { width: 100%; resize: vertical; background: var(--page); padding: 10px; margin-block: 16px 8px }
 #paste h2 { margin-bottom: 10px; font-size: 20px }
 
@@ -110,6 +112,7 @@ header .pills { margin-right: auto }
 #session-error:empty, #session-note:empty { display: none }
 #session-note, #session-error { flex: 1 1 0 }
 #action-reason { flex-basis: 100%; color: var(--ink) }
+#release-state[data-release=failed] ~ #action-reason { white-space: normal }
 #ready-list { display: none; list-style: none; padding: 0; gap: 12px; font-size: 12px }
 #ready-list [data-ok=true]::before { content: "✓ "; color: var(--accent) }
 #ready-list [data-ok=false] { color: var(--caution) }
@@ -140,9 +143,16 @@ header .pills { margin-right: auto }
 .console main { flex: 1 1 0; min-height: 180px; display: grid; grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: minmax(0, 1fr) }
 #surface { position: relative; display: grid; place-items: center; min-height: 0; overflow: hidden;
-  contain: layout paint; background: black; outline-offset: -3px }
+  contain: layout paint; background: black }
 #surface * { pointer-events: none }
-#surface.active { outline: 2px solid var(--accent); outline-offset: -2px; cursor: crosshair; touch-action: none }
+#surface.active { cursor: crosshair; touch-action: none }
+/* Keep the ring above the video without intercepting pointer input. */
+#surface.active, #surface:focus-visible { outline: none }
+#surface:is(.active, :focus-visible)::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  box-shadow: inset 0 0 0 3px var(--focus);
+}
+#surface.active::before { box-shadow: inset 0 0 0 2px var(--accent) }
 #screen { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: contain }
 #surface.scaled #screen { inset: 50% auto auto 50%; transform: translate(-50%, -50%);
   width: var(--view-width); height: var(--view-height) }
@@ -190,9 +200,11 @@ header .pills { margin-right: auto }
 #manual-reason, #view-warn { color: var(--caution) }
 #manual-reason:empty, .touch, [data-role=viewer] :is(.switch, #manual-reason) { display: none }
 #manual-reason, #notice, #view-warn { display: block }
-.feedback:has(#view-warn:not([hidden])) { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--gap) }
+.feedback:has(#view-warn:not([hidden])) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--gap);
+}
 #view-warn { grid-area: 1 / 2 / 3; align-self: center }
-#quality { max-width: 24ch }
+#quality { text-overflow: ellipsis }
 #extras { flex: 1 0 100%; gap: 6px; font-size: 13px }
 #extras button, #extras select { padding: 4px 8px }
 #combo-bar, #display-tools { gap: 5px }
@@ -214,11 +226,27 @@ input[type=checkbox] { accent-color: var(--accent); vertical-align: middle }
 @media (max-width: 1399px) {
   header button:not(#stop) span { display: none }
 }
+@media (min-width: 721px) and (max-width: 1399px) {
+  /* Give the warning two lines without growing the dock. */
+  .feedback:has(#view-warn:not([hidden])) { grid-template-columns: minmax(0, 1fr) fit-content(11em) }
+}
+@media (min-width: 981px) and (max-width: 1199px) {
+  .manual { gap: 5px }
+  .manual button { padding-inline: 6px }
+  #session-error { flex-basis: 100% }
+}
 @media (min-width: 1100px) {
   [data-chrome=full] :is([data-state=idle], [data-state=stopped]) #ready-list { display: flex; flex-basis: 100% }
-  #action-reason, #session-note, #session-error, #notice, #manual-reason, #extras-status, #view-warn {
+  #release-state[data-release=failed] ~ #ready-list { display: none }
+  #action-reason, #session-note, #session-error, #extras-status {
     white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
   }
+}
+@media (min-width: 981px) and (max-width: 1099px) {
+  #quality { max-width: 21em; padding-inline: 5px; font-size: 13px }
+}
+@media (min-width: 721px) {
+  #manual-reason, #notice { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
 }
 @media (max-width: 1099px) {
   header .identity span { display: none }
@@ -229,14 +257,13 @@ input[type=checkbox] { accent-color: var(--accent); vertical-align: middle }
   .session-summary { font-size: 12px; gap: 0 6px }
   #session-note, #session-error { flex-basis: 100% }
   .feedback { flex-basis: 14ch }
-  .feedback:has(#view-warn:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto }
-  #view-warn { grid-area: auto; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-  #manual-reason { grid-column: 1 / -1 }
-  .feedback:has(#view-warn:not([hidden])) #notice { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+  .feedback:has(#view-warn:not([hidden])) #manual-reason:empty ~ #notice { display: none }
+  #manual-reason:empty ~ #view-warn { grid-column: 1 / -1 }
   #extras-status:not(:empty) { flex-basis: 100%; order: 1 }
 }
 @media (max-width: 980px) {
   #session-panel { flex-direction: column; align-items: stretch }
+  .session-controls { order: -1 }
   .session-summary { flex: none }
   #session-note, #session-error { flex-basis: auto }
   .manual { flex-basis: 100% }
@@ -262,11 +289,13 @@ input[type=checkbox] { accent-color: var(--accent); vertical-align: middle }
   #session-stop, #session-emergency { grid-column: span 3; margin: 0 }
   #session-stop { grid-row: 2; grid-column: 1 / 4 }
   #session-emergency { grid-row: 2; grid-column: 4 / 7 }
-  .session-summary { min-height: 0 }
   #session-note, #session-error { flex-basis: 100% }
   .manual, .dock { gap: 6px }
   .feedback, .view, .touch { flex-basis: 100% }
-  #quality { flex: 1; max-width: none }
+  #view-warn { grid-area: auto }
+  #manual-reason { grid-column: 1 / -1 }
+  .feedback:has(#view-warn:not([hidden])) #notice { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+  #quality { flex: 1 }
   #display-tools { margin-left: 0 }
   #extras { gap: 6px }
   #input-state { flex-basis: 100% }
@@ -274,8 +303,18 @@ input[type=checkbox] { accent-color: var(--accent); vertical-align: middle }
   #combo-bar { flex-basis: 100% }
   .connections { gap: 8px }
 }
+@media (min-width: 481px) and (max-width: 720px) {
+  .feedback { min-height: 2lh }
+}
+@media (max-width: 480px) {
+  #pill-control { flex: 1 0 100% }
+  .session-summary { min-height: 0 }
+  .console main { min-height: max(180px, 56.25vw) }
+}
 @media (max-width: 380px) {
   .manual button { padding-inline: 6px; font-size: 13px }
+  .view { gap: 4px }
+  #quality { padding-inline: 4px; font-size: clamp(12px, 3.75vw, 13px) }
   header { gap: 4px }
   header button { padding-inline: 5px }
   .pill { padding-inline: 6px }

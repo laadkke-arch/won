@@ -132,6 +132,7 @@ const reasons = {
   no_session: "This host has not reported a session.",
   pending: "Waiting for the host to confirm the last command…",
   release_pending: "Waiting for the host to confirm input release…",
+  release_blocked: "Input stays blocked until the host confirms release.",
   release_failed: "The host could not confirm releasing input. Check the source display. Control returns after the capture host restarts.",
   release_unknown: "Host release is not confirmed yet.",
   no_video: "Waiting for live video.",
@@ -180,8 +181,7 @@ function actionReason(m) {
   if (!m.controller) return reasons.viewer;
   const state = m.session?.state;
   if (!state) return reasons.no_session;
-  if (state === "fault") return "Session fault: " + faultCause(m) +
-    " Check the capture host, then use Emergency release to reset.";
+  if (state === "fault") return "Check the capture host, then use Emergency release to reset.";
   if (state === "paused") return reasonText(resumeReason(m) || "session_paused");
   if (!["idle", "stopped"].includes(state)) return reasonText("session_" + state);
   const reason = startReason(m);
@@ -207,11 +207,10 @@ function manualState(m) {
 
 function manualReason(m, code) {
   if (!m.connected) return reasons.offline;
-  if (m.release === "failed") return reasons.release_failed;
+  if (code === "release") return reasons.release_blocked;
   if (!m.controller) return reasons.viewer;
   if (code === "blocked") return reasons.session_fault;
   if (code === "session") return "Stop the session first, or pause it and take manual control.";
-  if (code === "release") return "Input stays blocked until the host confirms release.";
   if (code === "pending") return reasons.pending;
   if (m.enabling) return "Waiting for the host to enable input…";
   if (m.locking) return "Waiting for pointer lock…";
@@ -316,6 +315,7 @@ function workstation() {
   let session = null, commandId = 0, waiting = null, ackTimer, confirmTimer;
   let releaseStatus, hostView, streamSeen = false, decodedAt = 0, sessionSeen = false;
   let focused = false, detailsOpen = false, hasError = false, deadman = false;
+  let showingHint = false;
   let quietUntil = 0, nextQuality = 0;
   let level = "none", slow = 0;
   const samples = [];
@@ -380,6 +380,7 @@ function workstation() {
   });
 
   function notice(message) {
+    showingHint = false;
     line("notice", message);
   }
   function chrome(min) {
@@ -511,6 +512,9 @@ function workstation() {
     text("arm", active ? "Pause input" : relative ? "Lock pointer" : "Enable input");
     put("arm", "title", why || (active ? "Pause input" : "Enable keyboard and pointer control"));
     line("manual-reason", why);
+    // A stream can stall or recover without a new session sequence. Keep
+    // explicit notices (especially release acknowledgements) until replaced.
+    if (showingHint) line("notice", sessionHint(video.code === "live"));
     put("abs", "disabled", manualBlocked());
     put("rel", "disabled", manualBlocked() || !surface.requestPointerLock);
     sessionControls(m, video.code === "live");
@@ -525,15 +529,20 @@ function workstation() {
     flag("session-stop", "confirm", false);
   }
 
-  function sessionHint() {
-    if (releaseStatus === "failed") return reasons.release_failed;
-    if (deadman) return "The host released input after a gap in the control link and stopped any running session. Enable input again when the link is steady.";
+  function sessionHint(liveVideo) {
+    if (releaseStatus === "failed") {
+      // Legacy hosts have no action bar. Viewers have no manual-reason line.
+      if (!session) return reasons.release_failed;
+      return controller ? "" : reasons.release_blocked;
+    }
     if (session?.state === "fault") return "Check the capture host before using Emergency release to reset.";
     if (session?.pending === "takeover") return "Ending the paused session. Waiting for input release…";
     if (session?.state === "stopping") return "Waiting for the session to stop and release input…";
     if (session?.state === "paused" && !session.pending) return "Take manual control ends the paused session.";
     if (session?.state === "running") return "For manual input, use Stop or Emergency release first.";
     if (session && !["idle", "stopped"].includes(session.state)) return "Stop the session to enable manual input.";
+    if (deadman) return "The host released input after a gap in the control link and stopped any running session. Enable input again when the link is steady.";
+    if (!liveVideo) return "Wait for live video before enabling input.";
     return "Enable input when you are ready.";
   }
 
@@ -550,9 +559,7 @@ function workstation() {
     text("session-seq", next ? "#" + next.seq : "");
     line("session-error", next?.last_error ? sessionReasons[next.last_error] || "Session fault." : "");
     if (!next) line("session-note", "");
-    if (controller && next && !releaseTimer) {
-      notice(sessionHint());
-    }
+    if (controller && next && !releaseTimer) showingHint = true;
     if (manualBlocked()) clearInput();
     else controls();
   }
@@ -840,9 +847,9 @@ function workstation() {
       clearInput();
     }
     controller = value;
+    showingHint = value || deadman || releaseStatus === "failed";
     connection("Connected");
-    notice(value || deadman || releaseStatus === "failed" ? sessionHint() :
-      "Another tab may have control. Reconnect when it disconnects.");
+    if (!showingHint) notice("Another tab may have control. Reconnect when it disconnects.");
   }
 
   function receive(data) {
@@ -869,7 +876,7 @@ function workstation() {
       settleCommand({ok: false, reason: "unavailable"});
       if (data.code === "release_failed" || data.code === "unavailable") {
         releaseStatus = data.code === "release_failed" ? "failed" : "unknown";
-        if (releaseStatus === "failed") notice(reasons.release_failed);
+        if (releaseStatus === "failed") showingHint = true;
         clearInput();
         error("Release unconfirmed. Check the capture host and input device.");
         return;
@@ -891,7 +898,7 @@ function workstation() {
     if (!connected) return;
     if (data.release_status !== undefined && releaseStatus !== data.release_status) {
       releaseStatus = data.release_status;
-      if (releaseStatus === "failed") notice(reasons.release_failed);
+      if (releaseStatus === "failed") showingHint = true;
       if (releaseStatus !== "sent") clearInput();
       else controls();
     }
@@ -945,9 +952,10 @@ function workstation() {
         clearTimeout(releaseTimer);
         releaseTimer = null;
         releaseStatus = "sent";
-        clearInput();
         if (data.reason === "deadman") deadman = true;
-        notice(deadman ? sessionHint() : "Host sent release. Check the session state.");
+        showingHint = deadman;
+        clearInput();
+        if (!deadman) notice("Host sent release. Check the session state.");
         break;
     }
   }

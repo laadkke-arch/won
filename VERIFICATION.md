@@ -111,12 +111,16 @@ Local verification used CPython 3.13.17, Node 24.23.0, Playwright 1.66.1, Chromi
 | Python discovery | 116 | 4 | 0 |
 | Web Node | 35 | 0 | 0 |
 | Chromium real host, fixture and extras | 11 + 11 + 10 | 0 | 0 |
-| Chromium polish and legacy fixture | 10 + 2 | 0 | 0 |
+| Chromium polish and legacy fixture | 11 + 2 | 0 | 0 |
 | Desktop Node including security lint | 17 | 0 | 0 |
 | Standalone security lint rerun | 4 | 0 | 0 |
 | Real Electron, original and polish | 14 + 7 | 0 | 0 |
 
-The skips were the three Linux launcher tests and the optional external transport. The offline example, dependency check and CLI help succeeded. The npm audit found no vulnerabilities. All 21 files already present in the three test directories at `ad6d617` are unchanged. Verify with `git diff --name-status ad6d617 -- server/tests tests_browser desktop/tests`. Only added files should appear.
+The final run had **234 distinct passes, four expected skips and zero failures**, counting the security lint once. The skips were the three Linux launcher tests and the optional external transport. Windows held a temporary lock file open during cleanup in `test_no_flag` on the first run. Two subsequent full discovery runs passed. The offline example, dependency check and CLI help succeeded. The npm audit found no vulnerabilities. All 21 files already present in the three test directories at `ad6d617` are unchanged. Verify with `git diff --name-status ad6d617 -- server/tests tests_browser desktop/tests`. Only added files should appear.
+
+After the [visual audit](docs/UI_POLISH_VERIFICATION.md), Chromium check B-11 reproduced the missing border with the earlier stylesheet. The check now samples all four edges of in-memory screenshots of the live synthetic stream. Every pixel of the 2 px input border matched the accent color in Fit, Fill, Focus view and fullscreen. The 3 px keyboard focus ring also matched on all four edges. All 45 hit tests reached the display surface.
+
+A separate layout check covered 20 viewport and input configurations from 320 to 1360 px wide. Within each configuration, the vertical position of Emergency release and the stage height stayed constant across live input and simulated session states. The stage measured 436 px at 1024 × 640 and 219 px at 390 × 844 with touch emulation. In a 1360 × 816 Electron window with no saved hosts, Save host had 45 px of space below it and the page needed no scrolling.
 
 | Measurement | Observed | Budget |
 | --- | ---: | ---: |
@@ -125,7 +129,7 @@ The skips were the three Linux launcher tests and the optional external transpor
 | Stage at 1280 × 800, Focus | 718 px | ≥ 700 px |
 | Idle DOM changes over 5 s outside RTT, Details and optional key controls | 0 | 0 |
 | Screen rectangle reads across 300 moves in one second | 4 | ≤ 6 |
-| Longest heartbeat gap over 10 s of motion | 105.3 ms | < 300 ms |
+| Longest heartbeat gap over 10 s of motion | 116.0 ms | < 300 ms |
 | Long tasks during motion | None observed | < 200 ms |
 | Resting pointer moves over 3 s | 0 | 0 |
 | Host streams and capture viewers within 2 s of six preset changes | 1 each | 1 each |
@@ -135,7 +139,7 @@ The skips were the three Linux launcher tests and the optional external transpor
 
 The idle observer excludes `#rtt`, `#details` and `#extras`. The independent key module still updates its own controls. A 300 ms simulated outbound delay on the fake host produced a slow round-trip indication. Enable and Start succeeded without a reconnect. A simulated hidden event released input. Headless Chromium kept the background document visible and the controller present after two seconds, so actual hidden-tab throttling remains unverified.
 
-This pass did not test a real wide-area route, physical capture or input, an external engine, physical shortcut or touchscreen events, a native lock or suspend, packaged builds, Linux or macOS. Check these separately under supervision. Hosted CI has not run for this pass.
+This pass did not test a real wide-area route, physical capture or input, an external engine, physical shortcut or touchscreen events, switching applications with Alt+Tab, a native lock or suspend, packaged builds, Linux or macOS. Check these separately under supervision. Hosted CI has not run for this pass.
 
 ### Operator app and v3 additions (after merging `8292d50` and enabling hosted CI)
 

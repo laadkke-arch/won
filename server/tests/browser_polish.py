@@ -1,6 +1,7 @@
 """Operator walk and performance budgets on a private synthetic loopback site."""
 import asyncio
 from contextlib import contextmanager
+from io import BytesIO
 from pathlib import Path
 import time
 import traceback
@@ -11,6 +12,7 @@ from aiohttp import web
 from server import app
 from server.devices import FakeHID
 from server.tests.browser import async_playwright, until
+from PIL import Image, ImageColor
 
 
 async def ready(page):
@@ -48,12 +50,73 @@ async def enable(page):
     assert "Pause manual input" in await page.inner_text("#action-reason")
 
 
+async def rendered_borders(page):
+    surface = page.locator("#surface")
+
+    async def check(view, token, thickness):
+        assert await page.inner_text("#video-state") == "Live"
+        assert await page.is_visible("#screen")
+        color = await surface.evaluate("(el, key) => getComputedStyle(el).getPropertyValue(key).trim()", token)
+        expected = ImageColor.getrgb(color)
+        # Inspect the composited result. The video can cover a correct CSS outline.
+        # Keep the synthetic screenshot entirely in memory.
+        with Image.open(BytesIO(await surface.screenshot(scale="css"))) as image:
+            w, h = image.size
+            for box in ((0, 0, w, thickness), (0, h - thickness, w, h),
+                        (0, 0, thickness, h), (w - thickness, 0, w, h)):
+                strip = image.crop(box)
+                assert strip.getcolors(1) == [(strip.width * strip.height, expected)], (view, box, color)
+        assert await surface.evaluate("""el => {
+          const r = el.getBoundingClientRect();
+          return getComputedStyle(el, "::before").pointerEvents === "none" &&
+            [r.left + 1, r.left + r.width/2, r.right - 1].every(x =>
+              [r.top + 1, r.top + r.height/2, r.bottom - 1].every(y => document.elementFromPoint(x, y) === el));
+        }""")
+
+    async def live(view):
+        await surface.focus()
+        await page.keyboard.press("Enter")
+        await page.wait_for_selector("#surface.active")
+        await check(view, "--accent", 2)
+        await page.click("#stop")
+        await ready(page)
+
+    assert await page.input_value("#view-mode") == "fit"
+    await live("Fit")
+    await page.select_option("#view-mode", "fill")
+    await page.wait_for_selector("#surface.scaled")
+    await live("Fill")
+    await page.select_option("#view-mode", "fit")
+    # At 1280 × 802 the focused stage exactly matches the 16:9 video.
+    await page.set_viewport_size({"width": 1280, "height": 802})
+    await page.click("#chrome-toggle")
+    await page.wait_for_selector('#app[data-chrome="min"]')
+    await page.focus("#session-emergency")
+    await page.keyboard.press("Tab")
+    await page.wait_for_selector("#surface:focus-visible")
+    await check("Keyboard focus", "--focus", 3)
+    await live("Focus view")
+    await page.click("#full")
+    await page.wait_for_selector('#full[aria-pressed="true"]')
+    await live("Fullscreen")
+    await page.click("#full")
+    await page.wait_for_selector('#full[aria-pressed="false"]')
+    await page.click("#chrome-toggle")
+    await page.set_viewport_size({"width": 1280, "height": 800})
+    print("PASS B-11 all four edges fully visible in Fit, Fill, focus and fullscreen, keyboard focus and hit tests")
+
+
 async def walk(page, host, sink):
     await ready(page)
     assert await page.inner_text("#link") == "Connected"
     assert await page.inner_text("#video-state") == "Live"
     assert await page.inner_text("#role") == "Controller"
     assert "fake" in await page.inner_text("#action-reason")
+    with stall(host):
+        await page.wait_for_selector('#video-state:has-text("Stalled")')
+        assert await page.inner_text("#notice") == "Wait for live video before enabling input."
+    await ready(page)
+    assert await page.inner_text("#notice") == "Enable input when you are ready."
     await session(page, "start", "running")
     quality = await page.input_value("#quality")
     await page.keyboard.press("q")
@@ -143,6 +206,7 @@ async def viewer(page, host, origin):
         for selector in ("#action-reason", "#d-guide"):
             assert "capture host restarts" in await other.inner_text(selector)
         assert "Another tab" not in await other.inner_text("#notice")
+        assert await other.inner_text("#notice") == "Input stays blocked until the host confirms release."
     await other.close()
     await page.bring_to_front()
     await ready(page)
@@ -406,6 +470,7 @@ async def layout(page, host):
     token, ws = host.sockets[owner]
     info = host.summary(token)
     snapshot = info["session"]
+    await app.send(ws, "released", reason="deadman")
     actions = {
         "idle": "start emergency", "starting": "start emergency", "running": "pause stop emergency",
         "paused": "resume takeover stop emergency", "stopping": "stop emergency",
@@ -422,6 +487,9 @@ async def layout(page, host):
             with patch.object(host, "summary", return_value=dict(info, session=snapshot)):
                 await host.send_state(ws, token, owner)
         await page.wait_for_selector(f'#session-panel[data-state="{state}"]')
+        if state != "offline":
+            gap = "gap in the control link" in await page.inner_text("#notice")
+            assert gap == (state in ("idle", "stopped"))
         for width, height in ((1280, 800), (1024, 550), (390, 844), (320, 640)):
             await page.set_viewport_size({"width": width, "height": height})
             assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -482,6 +550,7 @@ async def run():
                 await viewer(page, host, origin)
                 await focus(page, host)
                 await shortcuts(page, host, sink)
+                await rendered_borders(page)
                 await performance(page, host, sink)
                 await delayed_link(page, host)
                 await layout(page, host)
