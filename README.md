@@ -30,7 +30,7 @@ See [browser controls](web/README.md) and [security and safety limits](SECURITY.
 
 Use the host operator’s access-controlled HTTPS address with WebSocket support. Review the [deployment steps](docs/DEPLOYMENT.md) and [security limits](SECURITY.md) before connecting. Start with Medium, then try Low or Saver if motion lags. Sharp favors text over frame rate. Details shows link variation and stream speed. Host frame age excludes network delay.
 
-Leaving the window or hiding the tab releases input and stops a running session. A browser can also slow its timers enough to lose control. Reconnection always starts with input paused. For supervised use, the [operator app](desktop/README.md) keeps its timing active and waits one second for STOP confirmation. If that expires it closes the view and reports the unconfirmed release.
+Leaving the window or hiding the tab releases manual input while keeping a running host session connected; closing the page stops the session. A browser can also slow its timers enough to lose control. Reconnection always starts with input paused. For supervised use, the [operator app](desktop/README.md) keeps its timing active and waits one second for STOP confirmation. If that expires it closes the view and reports the unconfirmed release.
 
 ### Operator tools
 
@@ -61,7 +61,7 @@ To switch to manual input, use the control for the current state.
 - **Running** — select **Stop** and then **Confirm stop** within five seconds, or use **Emergency release**.
 - **Stopping** — wait for **Stopped** and check the display. An accepted command can still fail. Select **Enable input** or **Lock pointer** to begin manual input. Takeover keeps the existing controller slot.
 
-**Emergency release** requests cancellation without waiting for a stalled engine transition. **STOP** and **Esc** also interrupt active sessions without confirmation. Leaving the window or losing control requests a stop. A fault blocks manual input and new starts. Check the capture host, then use **Emergency release** to retry. A failed HID sink requires a host restart after inspection. A blocked driver can delay any software release.
+**Emergency release** requests cancellation without waiting for a stalled engine transition. **STOP** and **Esc** also interrupt active sessions without confirmation. Closing the page or losing control also stops an active session. A fault blocks manual input and new starts. Check the capture host, then use **Emergency release** to retry. A failed HID sink requires a host restart after inspection. A blocked driver can delay any software release.
 
 ## Integrate a capture host
 
