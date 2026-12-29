@@ -1,14 +1,119 @@
 # Final verification of the operator UI polish
 
-**Verified** — `ad6d617..55ed085` (`19658ae`, `dcfb344`, `55ed085`) for Issue #2, against [UI_POLISH_SPEC.md](UI_POLISH_SPEC.md) and the overrides in [UI_POLISH_REVIEW.md](UI_POLISH_REVIEW.md).
+**Verified** — `ad6d617..3df17a6` for Issue #2, against [UI_POLISH_SPEC.md](UI_POLISH_SPEC.md) and the overrides in [UI_POLISH_REVIEW.md](UI_POLISH_REVIEW.md).
 
-**Verdict** — `FIX_BEFORE_PUSH`. 1 blocking finding, 6 worth fixing now, 4 minor.
+**Verdict** — `FIX_BEFORE_PUSH`, for one CSS rule. 1 blocking finding is open (V-12). The earlier blocking finding (V-1) is fixed.
 
-The control, safety and performance logic held up in every probe. What fails is on screen: the "Input live" border is hidden behind the video in Fill and Focus view, and the guidance for the two worst failures is cut off. The fixes are small and were tried in a scratch copy, where all web suites still pass (see [Tested patch](#tested-patch)).
+`3df17a6` fixes V-1 to V-9 and partly fixes V-10 and V-11. It also brought in V-12: in Fill view below 1100 px, the line that explains why input stopped is no longer shown. That rule came from the patch suggested in the first pass of this report, so the mistake started here. A replacement for the rule was tried in a scratch copy, and all web suites pass with it.
 
 All runs used the fake host over loopback on Windows 11. No repository code or test was changed.
 
-## Suites
+- [Second pass, `3df17a6`](#second-pass-3df17a6): current state
+- [First pass, `55ed085`](#first-pass-55ed085): original findings, kept as a record
+
+## Second pass, `3df17a6`
+
+### V-12 Blocking: Fill view hides the status line below 1100 px [run]
+
+`web/style.css`, in `@media (max-width: 1099px)`, sets `#notice` to `display: none` when Fill is selected and `#manual-reason` is empty. `#manual-reason` is empty whenever input is live or ready, so these messages disappear:
+
+- "The host released input after a gap in the control link and stopped any running session…"
+- "Host sent release. Check the session state."
+- "Esc releases all input. Tab returns to the controls."
+
+The first one is required by override B-09, and nothing else on the page gives that reason. `#notice` is also a live region, so screen readers are not told either. Input itself is still released correctly, and the action bar and the control pill still show the new state.
+
+| `#notice` in Fill, after a link gap | 1280×800 | 1024×640 | 720×800 | 390×844 |
+| --- | --- | --- | --- | --- |
+| `55ed085` | shown | shown | shown | shown |
+| `3df17a6` | shown | **hidden** | **hidden** | **hidden** |
+| With the fix below | shown | shown | shown | shown |
+
+The result was the same when idle, when live and after STOP.
+
+**Fix.** Replace these two rules:
+
+```css
+.feedback:has(#view-warn:not([hidden])) #manual-reason:empty ~ #notice { display: none }
+#manual-reason:empty ~ #view-warn { grid-column: 1 / -1 }
+```
+
+with this one, which puts the notice and the Fill warning on separate lines:
+
+```css
+.feedback:has(#view-warn:not([hidden])) #manual-reason:empty ~ :is(#notice, #view-warn) { grid-area: auto; grid-column: 1 / -1 }
+```
+
+In a scratch copy the web Node tests (35) and all Chromium suites (45) passed with it. At 1024 and 720 px the stage and all buttons kept their size and position. On a phone the page grows by one text line below the video. The Electron suite was not run with it.
+
+**Test to add.** With Fill selected at each width, check that `#notice` is visible. The current check reads its text, which also works on a hidden element, so it passes.
+
+### Status of V-1 to V-11
+
+| # | State | Measured on `3df17a6` |
+| --- | --- | --- |
+| V-1 Live border | **Fixed** | 100% of all four edges in Fit, Fill and Focus view with a separate probe. B-11 also covers fullscreen and the keyboard ring |
+| V-2 Fault guidance | **Fixed** | Shown once and in full in the action bar at all five sizes |
+| V-3 Release-failed guidance | **Fixed** | Shown in full in the action bar at all five sizes. The dock now has its own short sentence |
+| V-4 Emergency release moves | **Fixed** | One position per size in every session state, with full chrome. The stage keeps its height while video is live and Details is closed |
+| V-5 Link-gap notice sticks | **Fixed** | Replaced by the running and the fault hint, and back when idle |
+| V-6 "Cancel" breaks | **Fixed** | One word at 390×844 |
+| V-7 Fill warning cut off | **Fixed**, but caused V-12 | Full text at all five sizes |
+| V-8 Phone stage | **Fixed** | 219 px instead of 180 |
+| V-9 Quality label | **Fixed** | "Medium — balanced · 1280 px · 20 fps" at all sizes |
+| V-10 Repeated advice | **Partly** | While stalled it now reads "Wait for live video before enabling input." While running, the two hints still say nearly the same |
+| V-11 Shell form | **Partly** | At 1360×816 Save host has 45 px of space below it and the page does not scroll, also with a form error and with one saved host. The empty strip still says "Not connected" twice |
+
+Two minor points remain and need no action before the push:
+
+- At 1024×640 in Fill, the two dock hints get only 72 px while a session runs ("Stop the s…"). The action bar gives the same information in full.
+- In windows about 780 px high or less, Save host is below the fold again. At 1280×720 it is 51 px below.
+
+### Does B-11 catch the defect?
+
+Yes. `browser_polish.py` was run on three scratch copies with a broken stylesheet. Each one passed every check before B-11 and then failed at its pixel comparison (line 68), in the first view.
+
+| Change to the stylesheet | B-11 |
+| --- | --- |
+| None | passes |
+| Both `::before` rules removed | **fails** |
+| Whole stylesheet from before the fix | **fails** |
+| `::before` kept, but painted under the video | **fails** |
+
+### Suites
+
+| Suite | Result |
+| --- | --- |
+| Server unit tests | 120 run, 0 failed, 4 expected skips |
+| Web Node tests | 35 pass |
+| `browser.py`, `audit.py`, `browser_extras.py` | 11, 11 and 10 pass |
+| `browser_polish.py`, `polish_audit.py` | 11 and 2 pass |
+| Desktop Node tests (`npm.cmd test`), including the security lint | 17 pass |
+| Electron E2E (`npm.cmd run test:e2e`) | 21 pass |
+| `npm.cmd audit`, `pip check` | clean |
+
+This is 234 passes and 4 skips, which matches the implementer's count and `VERIFICATION.md`.
+
+### Scope and repeated probes
+
+- All 21 test files that existed at `ad6d617` are unchanged, and six were added. The implementation commits did not touch the protected documents.
+- `git diff --check ad6d617..HEAD` is clean, and `git ls-files -ci --exclude-standard` is empty.
+- The fix commit adds no secret, address, device path, binary, cookie or browser storage. B-11 keeps its screenshots in memory.
+- Repeated clicks on Pause, shortcut guards, pointer accuracy, connect and `Q` without a "Stalled" flash, slow-link wording, quick quality changes and 0 idle page changes all gave the same results as in the first pass.
+- 110 renders (22 states at five sizes) show no overlap and no horizontal overflow.
+- After several link losses in a row, control can take more than 4 s to come back. That is the reconnect delay growing step by step. `55ed085` does the same.
+
+### Before pushing
+
+1. Replace the rule for V-12 and add the visibility check.
+2. Run the web Node, Chromium and Electron suites once more. No further full audit is needed if they pass.
+3. Check Alt+Tab once by hand during a running demo session.
+
+## First pass, `55ed085`
+
+The findings and the patch below describe `55ed085`. The verdict then was `FIX_BEFORE_PUSH`, with 1 blocking finding, 6 worth fixing and 4 minor.
+
+### Suites
 
 Every suite was run again on the unmodified branch.
 
@@ -28,9 +133,9 @@ Every suite was run again on the unmodified branch.
 
 Without the repeated lint run this is 233 passes and 4 skips, the same as the implementer reported.
 
-## Findings
+### Findings
 
-### V-1 Blocking: the "Input live" border is hidden behind the video [run]
+#### V-1 Blocking: the "Input live" border is hidden behind the video [run]
 
 `#surface.active` draws its outline inside the stage, and the video is painted on top of it. The operator loses the main sign that keys and pointer are going to the source display. Screenshots were sampled along each edge:
 
@@ -47,7 +152,7 @@ This comes from refinement 9 of the review, which asked for `outline-offset: -2p
 
 **Fix.** Draw the border in a `::before` layer above the video. With the patch, all four edges measured 100% in all three views.
 
-### Worth fixing now
+#### Worth fixing now
 
 | # | Finding | Evidence |
 | --- | --- | --- |
@@ -58,14 +163,16 @@ This comes from refinement 9 of the review, which asked for `outline-offset: -2p
 | V-6 | **"Cancel" breaks inside the word** in the paste dialog on a phone ("Cance / l"). `body` sets `overflow-wrap: anywhere`, so the button may shrink below its label. | seen at 390×844 |
 | V-7 | **The Fill warning is cut off.** At 1024 px and below only "Fill crops the edg…" is left, without the part about the pointer. The full text is only in the tooltip, which touch users cannot open. | 418 px of text in 341, 302 and 115 px |
 
-### Minor
+#### Minor
 
 - **V-8** On a phone the stage is 180 px tall in most states, so the picture has side bars although the full width is free.
 - **V-9** The closed quality list reads "Medium — balanced ·" with nothing after the dot, at 1280 and 1024 px.
 - **V-10** While a session runs, `#manual-reason` and `#notice` give nearly the same advice. While video is stalled, `#notice` still says "Enable input when you are ready."
 - **V-11** In the desktop shell, the add-host form is taller than the window. In a 1360×816 window, which is what the test screen allowed, the page scrolls 132 px and **Save host** starts below the fold. The empty strip also says "Not connected" twice. The earlier version was not compared.
 
-## Tested patch
+### Tested patch
+
+**Superseded by `3df17a6`.** The V-7 rule that hides `#notice` is wrong; see V-12.
 
 Applied to a scratch copy of `55ed085`. The web Node tests (35) and all five Chromium suites (44) passed on it, and idle mutations stayed at 0. **The Electron suite was not run with the patch**, so run it after applying.
 
@@ -130,7 +237,7 @@ Three limits remain:
 
 **New test to add.** Sample the rendered border in Fill and Focus view. The current tests check the `active` class, so they pass while the border is invisible.
 
-## Overrides and decisions
+### Overrides and decisions
 
 Checked against the code. "Run" means a suite or a separate probe also exercised it.
 
@@ -153,7 +260,7 @@ Checked against the code. "Run" means a suite or a separate probe also exercised
 
 **Scope.** No test file that existed at `ad6d617` changed; six were added. The implementation commits did not touch the protected documents. The diff holds no secret, private host, address, device path, frame, binary, or new use of cookies or browser storage. `tailscale` remains only as the stored option value.
 
-## Visual audit
+### Visual audit
 
 Twenty states were rendered at each of 1360×920, 1280×800, 1024×640, 720×800 and 390×844 with touch. They cover pairing and its error, idle, live, every session state, stalled, offline, release failed, read-only, Fill, Focus view, Details, help and paste. All 100 renders were measured by script, and 41 of them were also inspected by eye.
 
@@ -163,7 +270,7 @@ Twenty states were rendered at each of 1360×920, 1280×800, 1024×640, 720×800
 - The gap around Start is intended. It is the space reserved by B-04.
 - The Electron shell was measured with no hosts, with five hosts, at 780 px wide, connected, running, with unknown status and in compact mode. No text was clipped and nothing overlapped.
 
-## Behaviour
+### Behaviour
 
 | Question | Result |
 | --- | --- |
@@ -175,7 +282,7 @@ Twenty states were rendered at each of 1360×920, 1280×800, 1024×640, 720×800
 | Does losing focus stop it? | **Only partly verified.** With a simulated blur event it stopped after 319 ms. A real focus change could not be produced: the window still reported focus, and no blur event arrived, when a second app was brought forward. Check once by hand with Alt+Tab |
 | Does the strip name the right host? | Yes, for a host that was not the last one used, and after a shell reload |
 
-## Performance and slow links
+### Performance and slow links
 
 | Check | Result |
 | --- | --- |
@@ -189,15 +296,8 @@ Twenty states were rendered at each of 1360×920, 1280×800, 1024×640, 720×800
 | 15 quick quality changes | At most 2 host streams for a moment, 1 left right after |
 | Host checks | A self-signed certificate showed "Certificate problem" after 75 ms. A dead host showed "No answer yet, retrying", then "Unreachable". A host that needs 6 s read "Checking…", then "Reachable" at the two moments sampled |
 
-## Not covered
+### Not covered
 
 - Real capture hardware, a real input device and a real wide-area link.
 - Browsers other than Chromium, and screen readers.
 - A real operating-system focus change, as noted above.
-- The Electron suite with the patch applied.
-
-## Before pushing
-
-1. Apply the patch for V-1 to V-9 and add the border test.
-2. Run all suites again, including Electron E2E.
-3. Check Alt+Tab once by hand during a running demo session.
