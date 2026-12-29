@@ -8,9 +8,9 @@ const channels = require("./src/channels");
 const scheme = require("./src/scheme");
 const profiles = require("./src/profiles");
 const store = require("./src/store");
-const {monitor} = require("./src/status");
+const {monitor, changed, canReveal} = require("./src/status");
 const stop = require("./src/stop");
-const {probe, delay} = require("./src/reconnect");
+const {probe, delay, settle} = require("./src/reconnect");
 const demoHost = require("./src/demo");
 const diagnostics = require("./src/diagnostics");
 
@@ -39,7 +39,10 @@ const history = [], probes = new Map(), commands = new Map();
 const status = () => current?.monitor.read().status;
 const locked = s => !!s?.controller && ["starting", "running", "paused", "stopping"].includes(s.session?.state);
 const wc = () => current?.view.webContents;
-const send = (name, data) => channels.send(shell, name, data);
+const lastIpc = new Map();
+function push(name, data) {
+  if (changed(lastIpc, name, data)) channels.send(shell, name, data);
+}
 
 function layout() {
   if (!current || !win || win.isDestroyed()) return;
@@ -75,15 +78,15 @@ function render() {
       {type: "separator"}, {label: "Quit", click: () => app.quit()}
     ]));
   }
-  send("status:update", {status: s ?? null, label, locked: locked(s), shortcut: registered, legacy: !!current?.legacy});
+  push("status:update", {status: s ?? null, label, locked: locked(s), shortcut: registered, legacy: !!current?.legacy});
   let title = result?.title || "";
   if (result?.detail) {
     const snapshot = s?.session && s.session.seq >= result.session?.seq ? s.session : result.session;
     title += " · " + stop.engine(snapshot);
   }
-  send("stop:state", {...button, title, detail: result?.detail ?? "", notice});
-  send("connect:state", {open: !!current, compact, fullscreen: win.isFullScreen(), retry: !current && !!lastProfile});
-  send("demo:state", {available: demoHost.available(), running: !!demo, message: demoMessage});
+  push("stop:state", {...button, title, detail: result?.detail ?? "", notice});
+  push("connect:state", {open: !!current, compact, fullscreen: win.isFullScreen(), retry: !current && !!lastProfile});
+  push("demo:state", {available: demoHost.available(), running: !!demo, message: demoMessage});
 }
 function command(name, args, timeout = 1000) {
   const target = wc();
@@ -257,7 +260,7 @@ function load(c) {
 async function health(c) {
   if (current !== c || c.probing || c.once || (!c.retry && c.monitor.read().age < 10000)) return;
   c.probing = true;
-  const state = await probe(probeSession, c.profile.url);
+  const state = await probe(probeSession, c.profile.url, 5000);
   c.probing = false;
   if (current !== c) return;
   if (state === "reachable" && c.lastProbe === "unreachable") schedule(c, true);
@@ -402,21 +405,33 @@ async function startDemo() {
   }
   render();
 }
+function probeProfile(id) {
+  const profile = saved.get(id);
+  if (!profile || current) throw Error("Unavailable");
+  let entry = probes.get(id);
+  if (entry?.url !== profile.url) {
+    entry = {url: profile.url};
+    probes.set(id, entry);
+  }
+  if (entry.pending) return entry.pending;
+  if (performance.now() < entry.until) return entry.state.badge;
+  // Only update this address's entry, even if the profile changes in flight.
+  entry.pending = probe(probeSession, profile.url).then(value => {
+    entry.state = settle(entry.state, value);
+    entry.until = performance.now() + (entry.state.badge === "retrying" ? 5000 : 30000);
+    entry.pending = null;
+    return entry.state.badge;
+  });
+  return entry.pending;
+}
 function bind() {
   channels.register(ipcMain, (event, from) => from === "shell" ? security.sender(event, shell, "app://shell") :
     security.sender(event, wc(), current?.profile.url), {
-    "profiles:list": () => saved.list(),
+    // A reloaded shell must not label a temporary view with the last saved host.
+    "profiles:list": () => current?.once || current?.local ? {...saved.list(), last: null} : saved.list(),
     "profiles:save": input => profiles.temporary(input.url) ? {temporary: true} : saved.save(input),
-    "profiles:delete": id => saved.remove(id),
-    "profiles:probe": id => {
-      const p = saved.get(id);
-      if (!p || current) throw Error("Unavailable");
-      const last = probes.get(id);
-      if (last && last.url === p.url && performance.now() - last.at < 30000) return last.value;
-      const value = probe(probeSession, p.url);
-      probes.set(id, {value, at: performance.now(), url: p.url});
-      return value;
-    },
+    "profiles:delete": id => { probes.delete(id); return saved.remove(id); },
+    "profiles:probe": probeProfile,
     "connect:open": input => {
       if (typeof input === "string") {
         const profile = saved.get(input);
@@ -438,13 +453,20 @@ function bind() {
   });
 }
 
+let idleTicks = 0;
 function refresh() {
   if (quitting || win.isDestroyed()) return;
-  const fresh = current?.monitor.read(), s = fresh?.status;
-  if (fresh?.leaveFullscreen && win.isFullScreen()) win.setFullScreen(false);
-  const atTop = screen.getCursorScreenPoint().y - win.getContentBounds().y;
-  if (atTop >= 0 && atTop < 5) revealUntil = performance.now() + 2000;
-  const hide = !!current && win.isFullScreen() && s?.alert === "none" && !pendingStop && !notice &&
+  if (!current) {
+    if (++idleTicks % 4 === 0) render();
+    return;
+  }
+  const fresh = current.monitor.read(), full = win.isFullScreen();
+  if (fresh.leaveFullscreen && full) win.setFullScreen(false);
+  if (canReveal(!!current, full)) {
+    const atTop = screen.getCursorScreenPoint().y - win.getContentBounds().y;
+    if (atTop >= 0 && atTop < 5) revealUntil = performance.now() + 2000;
+  }
+  const hide = full && fresh.status?.alert === "none" && !pendingStop && !notice &&
     performance.now() >= revealUntil;
   if (hide !== stripHidden) { stripHidden = hide; layout(); }
   render();
@@ -482,17 +504,22 @@ function start() {
   tray = new Tray(nativeImage.createFromBitmap(pixels, {width: 16, height: 16}));
   tray.on("click", show);
   bind();
-  function register() {
-    if (!registered && !closing) registered = globalShortcut.register(shortcut, press);
+  shell.on("did-finish-load", () => { lastIpc.clear(); render(); });
+  registered = globalShortcut.register(shortcut, press);
+  if (!registered) {
+    const retryShortcut = setInterval(() => {
+      if (closing || !globalShortcut.register(shortcut, press)) return;
+      registered = true;
+      clearInterval(retryShortcut);
+      render();
+    }, 5000);
   }
-  register();
   if (!app.isPackaged && process.env.WON_OPERATOR_TEST === "1") app.on("test-shortcut", press);
-  setInterval(register, 5000);
   setInterval(refresh, 250);
   for (const name of ["blur", "minimize", "hide"]) win.on(name, blur);
   win.on("resize", layout);
-  win.on("enter-full-screen", () => { revealUntil = performance.now() + 2000; });
-  win.on("leave-full-screen", refresh);
+  win.on("enter-full-screen", () => { revealUntil = performance.now() + 2000; render(); });
+  win.on("leave-full-screen", () => { refresh(); render(); });
   powerMonitor.on("lock-screen", lock);
   powerMonitor.on("suspend", () => { if (status()?.controller) press(); });
   win.on("close", quit);

@@ -66,6 +66,30 @@ const ConsoleDiag = (() => {
     });
   }
   function mount(core) {
+    const labels = {
+      link_connecting: "Connecting", link_connected: "Connected", link_reconnecting: "Connection lost, reconnecting",
+      link_disconnected: "Disconnected", link_pairing_required: "Pairing ended",
+      role_controller: "This tab has control", role_viewer: "This tab is read-only",
+      session_idle: "Session idle", session_starting: "Session starting", session_running: "Session running",
+      session_paused: "Session paused", session_stopping: "Session stopping", session_stopped: "Session stopped",
+      session_fault: "Session fault", release_unknown: "Host release unknown", release_pending: "Host release pending",
+      release_sent: "Host release sent", release_failed: "Host release failed",
+      alert_none: "Alert cleared", alert_offline: "Alert: offline", alert_stale: "Alert: stale video", alert_fault: "Alert: fault"
+    };
+    const details = document.getElementById("details"), rows = document.getElementById("timeline").children;
+    document.getElementById("d-recent").hidden = false;
+    let painted;
+    function timeline() {
+      if (details.hidden || painted === events.at(-1)) return;
+      painted = events.at(-1);
+      const origin = Date.now() - performance.now();
+      for (let i = 0; i < rows.length; i++) {
+        const entry = events.at(-1 - i);
+        const time = entry && new Date(origin + entry.t_ms).toTimeString().slice(0, 8);
+        const label = entry ? time + " " + labels[entry.event] : "";
+        if (rows[i].textContent !== label) rows[i].textContent = label;
+      }
+    }
     function record() {
       const s = core.state();
       const current = {link: s.link, role: s.controller ? "controller" : "viewer", session: s.session?.state,
@@ -78,6 +102,7 @@ const ConsoleDiag = (() => {
         }
         previous[key] = value;
       }
+      timeline();
     }
     core.subscribe(record);
     record();

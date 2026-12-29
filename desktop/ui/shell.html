@@ -3,19 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Remote Console</title>
+  <title>Remote console</title>
   <link rel="stylesheet" href="/shell.css">
   <script defer src="/shell.js"></script>
 </head>
 <body>
   <header>
     <div class="row">
-      <div class="status"><b id="role">Not connected</b><span id="state"></span></div>
+      <div class="pills">
+        <div class="pill" id="pill-link" role="status" aria-label="Connection"><span class="light" id="conn">Not connected</span></div>
+        <div class="pill" id="pill-video" role="status" aria-label="Video"><span class="light" id="video">—</span></div>
+        <div class="pill" id="pill-control" role="status" aria-label="Control"><b id="role">Not connected</b><span id="state"></span></div>
+      </div>
+      <span id="where"></span>
       <nav id="actions" hidden>
-        <button id="export">Diagnostics</button>
-        <button id="compact" title="Watch only · Ctrl+Shift+M">Compact</button>
-        <button id="full" title="F11">Fullscreen</button>
-        <button id="disconnect">Disconnect</button>
+        <button id="export" title="Save diagnostics (Ctrl+Shift+D)" aria-label="Save diagnostics">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>Diagnostics</span>
+        </button>
+        <button id="compact" aria-pressed="false" title="Watch only (Ctrl+Shift+M)">Compact</button>
+        <button id="full" title="Fullscreen (F11)" aria-label="Fullscreen" aria-pressed="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg><span>Fullscreen</span>
+        </button>
+        <button id="disconnect" aria-label="Disconnect" title="Disconnect from this host and end pairing for this view">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6m1-8h10m-5-5 5 5-5 5"/></svg><span>Disconnect</span>
+        </button>
       </nav>
       <button id="stop" disabled>Not connected</button>
     </div>
@@ -24,14 +35,44 @@
   </header>
   <main>
     <section class="intro">
-      <div class="mark" aria-hidden="true">◎</div>
-      <div><h1>Remote Console</h1><p>Choose a capture host or try the local demo.</p></div>
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M11 4H6a2 2 0 0 0-2 2v5m17-7h5a2 2 0 0 1 2 2v5M4 21v5a2 2 0 0 0 2 2h5m17-7v5a2 2 0 0 1-2 2h-5"/>
+        <circle cx="16" cy="16" r="5"/><path d="M16 8v3m0 10v3M8 16h3m10 0h3"/>
+      </svg>
+      <div><h1>Remote console</h1><p>Choose a capture host or try the local demo.</p></div>
     </section>
     <div class="columns">
       <section>
         <h2>Capture hosts</h2>
+        <div id="empty" hidden>
+          <strong>No saved hosts yet</strong>
+          <ol>
+            <li>Ask the capture host’s operator for its HTTPS address. Use an access-controlled route such as a private VPN or a named HTTPS tunnel with an identity check.</li>
+            <li>Add the host, then select <b>Connect</b>.</li>
+            <li>Type the pairing code the operator reads to you. Enter it on the console page each time. It is never saved in a profile, link or diagnostic report.</li>
+          </ol>
+          <p>For a short supervised demo with a temporary address, choose <b>Open once</b>. To explore without a host, start the local demo.</p>
+        </div>
         <div id="hosts"></div>
-        <article>
+        <template id="host-card">
+          <article class="card">
+            <div class="card-body">
+              <strong class="card-name"></strong>
+              <code class="card-origin"></code>
+              <p class="card-meta">
+                <span class="badge transport"></span>
+                <span class="badge probe" role="status">Checking…</span>
+                <span class="badge last" hidden>Last used</span>
+              </p>
+              <p class="card-defaults"></p>
+            </div>
+            <div class="card-actions">
+              <button class="primary">Connect</button><button>Edit</button><button>Delete</button>
+              <span>Pair each time</span>
+            </div>
+          </article>
+        </template>
+        <article class="demo">
           <div><strong>Local demo (fake devices)</strong><p id="demo-info">Synthetic video and simulated input</p></div>
           <button id="demo">Start demo</button>
         </article>
@@ -40,18 +81,33 @@
       </section>
       <form autocomplete="off">
         <h2 id="heading">Add a host</h2>
-        <label>Host URL<input type="url" id="url" required placeholder="https://console.example.net" maxlength="2048"></label>
+        <label>Host address (HTTPS)<input type="url" id="url" required placeholder="https://console.example.net" maxlength="2048" aria-describedby="url-hint"></label>
+        <p id="url-hint">Use the capture host’s access-controlled HTTPS address. Plain HTTP is accepted for loopback only.</p>
         <button type="button" id="once">Open once without saving</button>
-        <label>Nickname<input id="nickname" maxlength="40" required placeholder="Bench host"></label>
+        <p>For a temporary supervised tunnel address. It is never saved.</p>
+        <label>Nickname<input id="nickname" maxlength="40" required placeholder="Remote host"></label>
         <div class="grid">
-          <label>Transport<select id="transport"><option value="other">Other</option><option value="tailscale">Tailscale</option><option value="lan_https">LAN HTTPS</option><option value="local">Local</option></select></label>
+          <label>Transport<select id="transport">
+            <option value="tailscale" selected>Private VPN (HTTPS)</option>
+            <option value="other">HTTPS tunnel, proxy or other</option>
+            <option value="lan_https">LAN HTTPS</option>
+            <option value="local">Local loopback</option>
+          </select></label>
           <label>Screen lock<select id="lock_action"><option value="pause">Pause</option><option value="stop">Stop</option><option value="disconnect">Disconnect</option></select></label>
-          <label>Quality<select id="quality"><option>medium</option><option>low</option><option>high</option><option>saver</option><option>sharp</option></select></label>
+          <label class="quality">Quality<select id="quality">
+            <option value="medium" selected>Medium — balanced · 1280 px · 20 fps</option>
+            <option value="saver">Saver — least data · 640 px · 8 fps</option>
+            <option value="low">Low — slow or high-latency links · 854 px · 12 fps</option>
+            <option value="sharp">Sharp — crisp text, fewer frames · 1920 px · 12 fps</option>
+            <option value="high">High — fast links · 1920 px · 25 fps</option>
+          </select></label>
           <label>Viewport<select id="view"><option value="fit">Fit</option><option value="actual">1:1</option><option value="fill">Fill</option></select></label>
           <label>Pointer<select id="pointer"><option value="abs">Absolute</option><option value="rel">Relative</option></select></label>
-          <label class="check"><input type="checkbox" id="hud"> Show HUD</label>
         </div>
-        <label class="check"><input type="checkbox" id="sound"> Alert sound (activate on the console)</label>
+        <div class="row alerts">
+          <label class="check"><input type="checkbox" id="hud"> Show HUD</label>
+          <label class="check"><input type="checkbox" id="sound"> Alert sound (activate on the console)</label>
+        </div>
         <div class="row"><button class="primary" id="save">Save host</button><button type="reset">Clear</button></div>
       </form>
     </div>

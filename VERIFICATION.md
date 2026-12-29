@@ -2,12 +2,12 @@
 
 ## Fake-device CI
 
-The [workflow](.github/workflows/tests.yml) runs one test job in four configurations on pushes, pull requests and manual dispatch. The [matrix](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations) uses Node 24 throughout. Expected counts below match the hosted GitHub Actions runs on `won-operator-app` (`bbbdce1`).
+The [workflow](.github/workflows/tests.yml) runs one test job in four configurations on pushes, pull requests and manual dispatch. The [matrix](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations) uses Node 24 throughout. The expected discovery totals below include the four controller stream checks. Hosted results for the previous version appear under Tested scope.
 
 | Runner | CPython | Expected server discovery with no external adapter |
 | --- | --- | --- |
-| `ubuntu-latest` | 3.11, 3.13, 3.14 | 116 discovered, 115 passed, one external transport skip |
-| `windows-latest` | 3.13 | 116 discovered, 112 passed, three Linux launcher skips and one external transport skip |
+| `ubuntu-latest` | 3.11, 3.13, 3.14 | 120 discovered, 119 passed, one external transport skip |
+| `windows-latest` | 3.13 | 120 discovered, 116 passed, three Linux launcher skips and one external transport skip |
 
 Use a fresh project environment as described in the [README](README.md). Activate it or replace `python` below with its interpreter. From the checkout root, leave `HID_V2_SRC` unset and use the same commands as CI. The workflow also limits OpenBLAS to one thread and checks `os.pidfd_open` on Linux before discovery so the launcher tests must run there.
 
@@ -21,7 +21,7 @@ node --test "desktop/tests/*.test.cjs"
 python -B -m server --help
 ```
 
-Expect 20 passing web Node tests, 13 passing desktop unit/security lint tests, a clean offline start and stop, successful help output and no dependency conflicts. Investigate unexpected skips. The workflow uses read-only repository access and needs no private settings or devices. Chromium, the Electron end-to-end suite and the interactive demo are separate because they need additional runtime setup or operator interaction.
+Expect 35 passing web Node tests, 17 passing desktop unit/security lint tests, a clean offline start and stop, successful help output and no dependency conflicts. Investigate unexpected skips. The workflow uses read-only repository access and needs no private settings or devices. Chromium, the Electron end-to-end suite and the interactive demo are separate because they need additional runtime setup or operator interaction.
 
 ## Server and local demo
 
@@ -31,11 +31,11 @@ For a supervised loopback smoke test, start the fake console separately.
 python -B -m server start --fake-capture --fake-hid --port 0
 ```
 
-Open the printed local URL, pair and check that the synthetic counter changes. Enable input, hold a key and check the count. Select STOP and verify release. Connect a second browser to check the read-only role. Disconnect the controller and reconnect the viewer to take over. End the demo with Ctrl+C. The server should remove the connection file and close the listening socket.
+Open the printed local URL, pair and check that the synthetic counter changes. Enable input, open Details, hold a key and check the count. Select STOP and verify release. Connect a second browser to check the read-only role. Disconnect the controller and reconnect the viewer to take over. End the demo with Ctrl+C. The server should remove the connection file and close the listening socket.
 
-With the fake engine and manual input paused, choose **Start**, **Pause** and **Resume**. Check that the controller and viewer display the same state and increasing sequence. Manual input must remain disabled in both running and paused states. Select **Stop** twice, then start again and select **Emergency release** once. Check **Stopped** and the host release outcome separately. A viewer should see disabled commands throughout.
+With the fake engine and manual input paused, choose **Start**, **Pause** and **Resume**. Check that the controller and viewer display the same state and increasing sequence. Manual input must remain disabled in both running and paused states. Select **Stop** twice, then start again and select **Emergency release** once. Check **Stopped** and the host release outcome separately. A viewer should see the session status and no available control actions.
 
-For takeover, check **Capture synthetic · Manual fake · Engine fake**. Start and verify **Take manual control** is disabled. Pause, then choose **Take manual control** as controller. Wait for **Stopped** and **Last host release sent**. Check **Input paused** and explicitly enable input. Verify that the viewer never gains control. The offline example exercises host startup and cleanup without binding a port.
+For takeover, open Details and check **Capture synthetic · Manual fake · Engine fake**. Start and verify **Take manual control** is disabled. Pause, then choose **Take manual control** as controller. Wait for **Stopped** and **Last host release sent**. Check **Input paused** and explicitly enable input. Verify that the viewer never gains control. The offline example exercises host startup and cleanup without binding a port.
 
 Run `python -B -m unittest -v server.tests.test_cli server.tests.test_session server.tests.test_safety server.tests.test_local_host` for focused checks. These cover non-tunnel shutdown, command order and retries, viewer isolation, takeover during disconnect or failure, late resume, stale output generations, startup checks, failed and blocked neutral writes, capture age and sequence, last-viewer departure, delayed polls at the release deadline and shutdown timeouts. Use the [integration checklist](docs/HOST_INTEGRATION.md#handoff-checklist) for host acceptance.
 
@@ -71,7 +71,11 @@ $env:PLAYWRIGHT_PACKAGES = Join-Path $PWD '.venv/Lib/site-packages'
 node --test "tests_browser/*.test.cjs"
 .\.venv\Scripts\python.exe -B tests_browser/audit.py
 .\.venv\Scripts\python.exe -B -m server.tests.browser_extras
+.\.venv\Scripts\python.exe -B -m server.tests.browser_polish
+.\.venv\Scripts\python.exe -B tests_browser/polish_audit.py
 ```
+
+The two polish runners check the revised action bar, initial decode, preset changes, stream stalls during pause, release failures, fixed action positions, focus, shortcuts, responsive sizing and rendering budgets. On any platform, use a Python environment with the browser dependencies and set the Playwright paths for the real-host runners.
 
 The extras runner checks feature-gated loading, combo ordering and timing, paste conversion and cancellation, role and session restrictions, viewport mapping, HUD and alert states, redacted export and storage. It uses synthetic capture and an in-memory HID sink. A stalled controller stream during typing must cancel the active group, stop all later groups, raise a stale-video alert and leave the grant off after recovery.
 
@@ -90,13 +94,54 @@ npm.cmd audit
 cd ..
 ```
 
-The standalone security lint is also included in `npm.cmd test`. The real Electron suite includes a 60-second demo, controller and viewer roles, a simulated lock, paired and legacy STOP feedback, timeout and second-press fallback, stale status, navigation and permission denials, focus loss, compact mode, renderer recovery, one-dialog diagnostics and normal and abrupt parent shutdown. The test harness drops bridge replies or status in main to exercise missing messages. It simulates the shortcut callback and screen lock. It substitutes a save destination for the native dialog and verifies the actual JSON file.
+The standalone security lint is also included in `npm.cmd test`. The E2E command runs both files with `node --test --test-concurrency=1 "tests/e2e/*.spec.cjs"` to avoid sharing the host lock and shortcut concurrently. The real Electron suite includes a 60-second demo, controller and viewer roles, a simulated lock, paired and legacy STOP feedback, timeout and second-press fallback, stale status, navigation and permission denials, focus loss, compact mode, renderer recovery, one-dialog diagnostics and normal and abrupt parent shutdown. The test harness drops bridge replies or status in main to exercise missing messages. It simulates the shortcut callback and screen lock. It substitutes a save destination for the native dialog and verifies the actual JSON file.
 
 Compact-mode tests dispatch touch and wheel events before and after a page reload. They check page events, outbound commands and host state, then verify that STOP works and Restore permits input again. They also exercise an unexpected live-input status, open development tools and a simulated debugger attachment failure. A separate test closes the console page during STOP and checks for an unconfirmed release with no main-process exception. Physical touchscreen testing remains outstanding.
 
 For a manual pass, verify the global shortcut with the app in the background, tray behavior, native save dialog, lock and suspend on the target laptop. Check feedback after a failed release and have an independent stop path ready for any authorized physical test.
 
 ## Tested scope
+
+### Operator UI polish on Windows 11 x64
+
+Local verification used CPython 3.13.17, Node 24.23.0, Playwright 1.66.1, Chromium 161 and Electron 45.8.2. The local demo used synthetic capture, an in-memory sink and the fake engine. The checks used loopback only. The [specification](docs/UI_POLISH_SPEC.md) and [review decisions](docs/UI_POLISH_REVIEW.md) describe the budgets.
+
+| Suite | Passed | Skipped | Failed |
+| --- | ---: | ---: | ---: |
+| Python discovery | 116 | 4 | 0 |
+| Web Node | 35 | 0 | 0 |
+| Chromium real host, fixture and extras | 11 + 11 + 10 | 0 | 0 |
+| Chromium polish and legacy fixture | 12 + 2 | 0 | 0 |
+| Desktop Node including security lint | 17 | 0 | 0 |
+| Standalone security lint rerun | 4 | 0 | 0 |
+| Real Electron, original and polish | 14 + 7 | 0 | 0 |
+
+Pass 3 had **235 distinct passes, four expected skips and zero failures**, counting the security lint once. The skips were the three Linux launcher tests and the optional external transport. The offline example, dependency check and CLI help succeeded. The npm audit found no vulnerabilities. All 21 files already present in the three test directories at `ad6d617` are unchanged. Verify with `git diff --name-status ad6d617 -- server/tests tests_browser desktop/tests`. Only added files should appear.
+
+Chromium check B-12 covers the [V-12 fix](docs/UI_POLISH_VERIFICATION.md#pass-3-resolves-v-12). After a simulated link gap in Fill, the release notice and the crop warning were both visible at 1280 × 800, 1024 × 640, 720 × 800 and 390 × 844. A separate check found the notice by its accessible status role at every size. Screen reader audio was not tested.
+
+After the [visual audit](docs/UI_POLISH_VERIFICATION.md), Chromium check B-11 reproduced the missing border with the earlier stylesheet. The check now samples all four edges of in-memory screenshots of the live synthetic stream. Every pixel of the 2 px input border matched the accent color in Fit, Fill, Focus view and fullscreen. The 3 px keyboard focus ring also matched on all four edges. All 45 hit tests reached the display surface.
+
+A separate layout check covered 20 viewport and input configurations from 320 to 1360 px wide. Within each configuration, the vertical position of Emergency release and the stage height stayed constant across live input and simulated session states. The stage measured 436 px at 1024 × 640 and 219 px at 390 × 844 with touch emulation. In a 1360 × 816 Electron window with no saved hosts, Save host had 45 px of space below it and the page needed no scrolling.
+
+| Measurement | Observed | Budget |
+| --- | ---: | ---: |
+| Stage at 1280 × 800, legacy host | 699 px | 690–710 px |
+| Stage at 1280 × 800, idle enhanced host | 596 px | ≥ 590 px |
+| Stage at 1280 × 800, Focus | 718 px | ≥ 700 px |
+| Idle DOM changes over 5 s outside RTT, Details and optional key controls | 0 | 0 |
+| Screen rectangle reads across 300 moves in one second | 4 | ≤ 6 |
+| Longest heartbeat gap over 10 s of motion | 103.0 ms | < 300 ms |
+| Long tasks during motion | None observed | < 200 ms |
+| Resting pointer moves over 3 s | 0 | 0 |
+| Host streams and capture viewers within 2 s of six preset changes | 1 each | 1 each |
+| New HUD nodes after mount | 0 | 0 |
+| Card mutations on unchanged refresh | 0 | 0 |
+| Main-to-shell IPC messages over 3 s without a host and steady with a host | 0 and 0 | 0 each |
+
+The idle observer excludes `#rtt`, `#details` and `#extras`. The independent key module still updates its own controls. A 300 ms simulated outbound delay on the fake host produced a slow round-trip indication. Enable and Start succeeded without a reconnect. A simulated hidden event released input. Headless Chromium kept the background document visible and the controller present after two seconds, so actual hidden-tab throttling remains unverified.
+
+This pass did not test a real wide-area route, physical capture or input, an external engine, physical shortcut or touchscreen events, switching applications with Alt+Tab, a native lock or suspend, packaged builds, Linux or macOS. Check these separately under supervision. Hosted CI has not run for this pass.
 
 ### Operator app and v3 additions (after merging `8292d50` and enabling hosted CI)
 

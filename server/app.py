@@ -329,11 +329,18 @@ class Console:
 
     async def send_state(self, ws, token, peer):
         info = self.summary(token)
-        await send(ws, "state", controller=self.relay.owner is peer and not peer.revoked,
+        controller = self.relay.owner is peer and not peer.revoked
+        extra = {}
+        if controller:
+            # Manual readiness also depends on session state. Report stream
+            # progress independently so a paused controller can assess Resume.
+            view = peer.view_ready
+            extra["view_ready"] = bool(view is not None and view() and self.capture.ready())
+        await send(ws, "state", controller=controller,
                    release_status=info["release_status"], session=info["session"], manual=info["manual"],
                    capture_fps=info["capture"]["fps"], frame_age_ms=info["capture"]["frame_age_ms"],
                    stream_fps=info["stream"]["fps"], held_keys=info["held"]["keys"],
-                   held_buttons=info["held"]["mouse_buttons"])
+                   held_buttons=info["held"]["mouse_buttons"], **extra)
         return info["session"]["seq"]
 
     async def conversation(self, ws, token, peer):
