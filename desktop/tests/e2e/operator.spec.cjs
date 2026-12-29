@@ -202,7 +202,7 @@ test("T-E7/13 navigation, popups, permissions, requests and development tools", 
   }
 });
 
-test("T-E9 window focus loss pauses input and ends a running session", async t => {
+test("T-E9 window focus loss pauses manual input and keeps a running session", async t => {
   const {app, demo} = await launch(t);
   const page = await demo();
   const cdp = await page.context().newCDPSession(page);
@@ -238,7 +238,9 @@ test("T-E9 window focus loss pauses input and ends a running session", async t =
   await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].restore());
   await session(page);
   await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].minimize());
-  await page.waitForSelector('#session-state[data-state="stopped"]');
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('#session-state').getAttribute('data-state'), 'running');
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].restore());
 });
 
 test("B1 compact blocks touch and wheel before and after reload, preserves STOP and restores input", async t => {

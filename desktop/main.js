@@ -389,15 +389,11 @@ async function lock() {
   if (current === c && !answer?.ok && ["starting", "running"].includes(status()?.session?.state)) press();
 }
 function blur() {
-  const c = current;
-  if (!c) return;
-  // Make focus loss explicit even if the native view retains focus on minimize.
-  shell.focus();
-  setTimeout(() => {
-    const s = status();
-    if (current === c && s?.controller && (s.input === "live" ||
-        (locked(s) && (!win.isFocused() || win.isMinimized() || !win.isVisible()))) && !pendingStop) press();
-  }, 300);
+  // Focus loss releases live manual input through the page's own blur
+  // handler. A host session continues while the window is minimized,
+  // covered or unfocused; explicit Stop/Emergency still interrupts it.
+  const s = status();
+  if (current && s?.controller && s.input === "live" && !pendingStop) press();
 }
 async function activeDemoStop() {
   const active = demo;

@@ -45,7 +45,7 @@ Use **STOP** on the strip, the tray item or **Ctrl+Alt+Shift+Esc**. Check the st
 
 On a distant link the round trip alone may consume the one-second STOP deadline. A missing confirmation after one second, a failed release, loss of the renderer during STOP, or a second press while waiting closes the console view. The socket closes and the host should interrupt on disconnect. Check the capture host and verify the source display independently before reconnecting. Keep a separate local stop path.
 
-During a controller session only status and STOP remain on the strip. Leaving the console, opening a menu or switching applications can trigger the page's blur release and end a running or paused session. Screen lock requests Pause by default when available. If that fails while still starting or running, the app requests emergency release. A profile can instead request STOP or disconnect. Suspend requests emergency release. Unlock and resume never resume control automatically.
+During a controller session only status and STOP remain on the strip. Leaving the console, opening a menu, switching applications or minimizing releases manual input and pointer capture, but keeps a running host session alive and connected; background throttling is disabled for the console view so its heartbeat continues. Explicit Stop/Emergency, disconnect, sign-out, page close or connection loss still stops a session. Screen lock requests Pause by default when available. If that fails while still starting or running, the app requests emergency release. A profile can instead request STOP or disconnect. Suspend requests emergency release. Unlock and resume never resume control automatically.
 
 | Accelerator | Action |
 | --- | --- |

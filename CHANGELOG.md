@@ -2,6 +2,12 @@
 
 Milestones describe the remote console's capabilities. See [verification](VERIFICATION.md) for test commands and platform-specific evidence.
 
+## Unreleased — background session continuity
+
+- Web console focus loss, window switching and brief minimization release manual input and pointer capture but no longer send `release_all` when no manual input is active, so an active host session keeps its controller slot and runs. Explicit Stop/Emergency, page close, disconnect and connection loss still interrupt.
+- Electron operator shell no longer presses STOP on blur/minimize for a running session; the console view already runs with `backgroundThrottling: false`.
+- New regression test covers manual release on blur plus a running session surviving blur/hidden; updated the Electron E2E expectation. Configure host `deadman_ms` up to 2000 ms for short browser background throttling.
+
 ## M5 — Operations and deployment (current, unreleased)
 
 - Added automatic Korean display and live **EN** / **한국어** switching on the pairing page, browser console and desktop app. The language choice stays local and in memory. Diagnostic files and remote input keep their existing formats.
