@@ -21,8 +21,9 @@ const table = {
   "profiles:delete": ["shell", "request", id], "profiles:probe": ["shell", "request", id],
   "connect:open": ["shell", "request", connection], "connect:close": ["shell", "request", none],
   "stop:press": ["shell", "send", none],
-  "window:set": ["shell", "request", v => (fields(v, "fullscreen") || fields(v, "compact") ||
-    fields(v, "fullscreen compact")) && Object.values(v).every(bool)],
+  "window:set": ["shell", "request", v => ((fields(v, "fullscreen") || fields(v, "compact") ||
+    fields(v, "fullscreen compact")) && Object.values(v).every(bool)) ||
+    (fields(v, "lang") && (v.lang === "ko" || v.lang === "en"))],
   "diag:export": ["shell", "request", none], "demo:start": ["shell", "request", none],
   "demo:stop": ["shell", "request", none], "demo:code": ["console", "request", none],
   "console:status": ["console", "send", validStatus], "console:reply": ["console", "send", validReply],

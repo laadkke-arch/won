@@ -3,6 +3,7 @@
 const {contextBridge, ipcRenderer} = require("electron");
 
 contextBridge.exposeInMainWorld("operator", {
+  initialLang: process.argv.includes("--lang-ko") ? "ko" : "en",
   list: () => ipcRenderer.invoke("profiles:list"),
   save: data => ipcRenderer.invoke("profiles:save", data),
   remove: id => ipcRenderer.invoke("profiles:delete", id),

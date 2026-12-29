@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Remote console</title>
+  <title data-ko="원격 콘솔">Remote console</title>
   <link rel="stylesheet" href="/shell.css">
   <script defer src="/shell.js"></script>
 </head>
@@ -11,21 +11,25 @@
   <header>
     <div class="row">
       <div class="pills">
-        <div class="pill" id="pill-link" role="status" aria-label="Connection"><span class="light" id="conn">Not connected</span></div>
-        <div class="pill" id="pill-video" role="status" aria-label="Video"><span class="light" id="video">—</span></div>
-        <div class="pill" id="pill-control" role="status" aria-label="Control"><b id="role">Not connected</b><span id="state"></span></div>
+        <div class="pill" id="pill-link" role="status" aria-label="Connection" data-ko-label="연결"><span class="light" id="conn">Not connected</span></div>
+        <div class="pill" id="pill-video" role="status" aria-label="Video" data-ko-label="화면"><span class="light" id="video">—</span></div>
+        <div class="pill" id="pill-control" role="status" aria-label="Control" data-ko-label="제어"><b id="role">Not connected</b><span id="state"></span></div>
       </div>
       <span id="where"></span>
+      <button id="lang" lang="ko" title="Switch to Korean">한국어</button>
       <nav id="actions" hidden>
-        <button id="export" title="Save diagnostics (Ctrl+Shift+D)" aria-label="Save diagnostics">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>Diagnostics</span>
+        <button id="export" title="Save diagnostics (Ctrl+Shift+D)" aria-label="Save diagnostics"
+                data-ko-title="진단 저장 (Ctrl+Shift+D)" data-ko-label="진단 저장">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span data-ko="진단 저장">Diagnostics</span>
         </button>
-        <button id="compact" aria-pressed="false" title="Watch only (Ctrl+Shift+M)">Compact</button>
-        <button id="full" title="Fullscreen (F11)" aria-label="Fullscreen" aria-pressed="false">
+        <button id="compact" aria-pressed="false" title="Watch only (Ctrl+Shift+M)" data-ko-title="보기 전용 (Ctrl+Shift+M)">Compact</button>
+        <button id="full" title="Fullscreen (F11)" aria-label="Fullscreen" aria-pressed="false"
+                data-ko-title="전체화면 (F11)" data-ko-label="전체화면">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg><span>Fullscreen</span>
         </button>
-        <button id="disconnect" aria-label="Disconnect" title="Disconnect from this host and end pairing for this view">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6m1-8h10m-5-5 5 5-5 5"/></svg><span>Disconnect</span>
+        <button id="disconnect" aria-label="Disconnect" title="Disconnect from this host and end pairing for this view"
+                data-ko-label="연결 끊기" data-ko-title="호스트와의 연결을 끊고 이 화면의 페어링을 종료합니다.">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6m1-8h10m-5-5 5 5-5 5"/></svg><span data-ko="연결 끊기">Disconnect</span>
         </button>
       </nav>
       <button id="stop" disabled>Not connected</button>
@@ -39,19 +43,20 @@
         <path d="M11 4H6a2 2 0 0 0-2 2v5m17-7h5a2 2 0 0 1 2 2v5M4 21v5a2 2 0 0 0 2 2h5m17-7v5a2 2 0 0 1-2 2h-5"/>
         <circle cx="16" cy="16" r="5"/><path d="M16 8v3m0 10v3M8 16h3m10 0h3"/>
       </svg>
-      <div><h1>Remote console</h1><p>Choose a capture host or try the local demo.</p></div>
+      <div><h1 data-ko="원격 콘솔">Remote console</h1>
+        <p data-ko="캡처 호스트를 선택하거나 로컬 데모를 시작하세요.">Choose a capture host or try the local demo.</p></div>
     </section>
     <div class="columns">
       <section>
-        <h2>Capture hosts</h2>
+        <h2 data-ko="캡처 호스트">Capture hosts</h2>
         <div id="empty" hidden>
-          <strong>No saved hosts yet</strong>
+          <strong data-ko="아직 저장된 호스트가 없습니다">No saved hosts yet</strong>
           <ol>
-            <li>Ask the capture host’s operator for its HTTPS address. Use an access-controlled route such as a private VPN or a named HTTPS tunnel with an identity check.</li>
-            <li>Add the host, then select <b>Connect</b>.</li>
-            <li>Type the pairing code the operator reads to you. Enter it on the console page each time. It is never saved in a profile, link or diagnostic report.</li>
+            <li data-ko="캡처 호스트 담당자에게 HTTPS 주소를 요청하세요. 사설 VPN이나 본인 인증을 거치는 고정 주소의 HTTPS 터널처럼 접근이 제한된 경로를 사용하세요.">Ask the capture host’s operator for its HTTPS address. Use an access-controlled route such as a private VPN or a named HTTPS tunnel with an identity check.</li>
+            <li><span data-ko="호스트를 추가한 뒤 ">Add the host, then select </span><b data-ko="연결">Connect</b><span data-ko="을 선택하세요.">.</span></li>
+            <li data-ko="연결할 때마다 담당자가 알려 주는 페어링 코드를 콘솔 화면에 입력하세요. 코드는 프로필, 링크, 진단 보고서에 저장되지 않습니다.">Type the pairing code the operator reads to you. Enter it on the console page each time. It is never saved in a profile, link or diagnostic report.</li>
           </ol>
-          <p>For a short supervised demo with a temporary address, choose <b>Open once</b>. To explore without a host, start the local demo.</p>
+          <p><span data-ko="담당자와 함께 임시 주소로 잠시 데모를 진행하려면 ">For a short supervised demo with a temporary address, choose </span><b data-ko="저장 없이 한 번만 열기">Open once</b><span data-ko="를 선택하세요. 호스트 없이 체험하려면 로컬 데모를 시작하세요.">. To explore without a host, start the local demo.</span></p>
         </div>
         <div id="hosts"></div>
         <template id="host-card">
@@ -62,53 +67,53 @@
               <p class="card-meta">
                 <span class="badge transport"></span>
                 <span class="badge probe" role="status">Checking…</span>
-                <span class="badge last" hidden>Last used</span>
+                <span class="badge last" data-ko="최근 사용" hidden>Last used</span>
               </p>
               <p class="card-defaults"></p>
             </div>
             <div class="card-actions">
-              <button class="primary">Connect</button><button>Edit</button><button>Delete</button>
-              <span>Pair each time</span>
+              <button class="primary" data-ko="연결">Connect</button><button data-ko="수정">Edit</button><button>Delete</button>
+              <span data-ko="연결할 때마다 페어링">Pair each time</span>
             </div>
           </article>
         </template>
         <article class="demo">
-          <div><strong>Local demo (fake devices)</strong><p id="demo-info">Synthetic video and simulated input</p></div>
+          <div><strong data-ko="로컬 데모 (가상 장치)">Local demo (fake devices)</strong><p id="demo-info">Synthetic video and simulated input</p></div>
           <button id="demo">Start demo</button>
         </article>
-        <button id="retry" hidden>Reconnect</button>
-        <p class="hint">STOP shortcut &nbsp; <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd></p>
+        <button id="retry" data-ko="다시 연결" hidden>Reconnect</button>
+        <p class="hint"><span data-ko="비상 정지 단축키">STOP shortcut</span> &nbsp; <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd></p>
       </section>
       <form autocomplete="off">
         <h2 id="heading">Add a host</h2>
-        <label>Host address (HTTPS)<input type="url" id="url" required placeholder="https://console.example.net" maxlength="2048" aria-describedby="url-hint"></label>
-        <p id="url-hint">Use the capture host’s access-controlled HTTPS address. Plain HTTP is accepted for loopback only.</p>
-        <button type="button" id="once">Open once without saving</button>
-        <p>For a temporary supervised tunnel address. It is never saved.</p>
-        <label>Nickname<input id="nickname" maxlength="40" required placeholder="Remote host"></label>
+        <label><span data-ko="호스트 주소 (HTTPS)">Host address (HTTPS)</span><input type="url" id="url" required placeholder="https://console.example.net" maxlength="2048" aria-describedby="url-hint"></label>
+        <p id="url-hint" data-ko="접근이 제한된 캡처 호스트의 HTTPS 주소를 입력하세요. 일반 HTTP는 로컬 루프백에서만 사용할 수 있습니다.">Use the capture host’s access-controlled HTTPS address. Plain HTTP is accepted for loopback only.</p>
+        <button type="button" id="once" data-ko="저장 없이 한 번만 열기">Open once without saving</button>
+        <p data-ko="담당자와 함께 쓰는 임시 터널 주소는 저장되지 않습니다.">For a temporary supervised tunnel address. It is never saved.</p>
+        <label><span data-ko="별칭">Nickname</span><input id="nickname" maxlength="40" required placeholder="Remote host" data-ko-placeholder="원격 호스트"></label>
         <div class="grid">
-          <label>Transport<select id="transport">
-            <option value="tailscale" selected>Private VPN (HTTPS)</option>
-            <option value="other">HTTPS tunnel, proxy or other</option>
-            <option value="lan_https">LAN HTTPS</option>
-            <option value="local">Local loopback</option>
+          <label><span data-ko="연결 방식">Transport</span><select id="transport">
+            <option value="tailscale" data-ko="사설 VPN (HTTPS)" selected>Private VPN (HTTPS)</option>
+            <option value="other" data-ko="HTTPS 터널·프록시·기타">HTTPS tunnel, proxy or other</option>
+            <option value="lan_https" data-ko="LAN HTTPS">LAN HTTPS</option>
+            <option value="local" data-ko="로컬 루프백">Local loopback</option>
           </select></label>
-          <label>Screen lock<select id="lock_action"><option value="pause">Pause</option><option value="stop">Stop</option><option value="disconnect">Disconnect</option></select></label>
-          <label class="quality">Quality<select id="quality">
-            <option value="medium" selected>Medium — balanced · 1280 px · 20 fps</option>
-            <option value="saver">Saver — least data · 640 px · 8 fps</option>
-            <option value="low">Low — slow or high-latency links · 854 px · 12 fps</option>
-            <option value="sharp">Sharp — crisp text, fewer frames · 1920 px · 12 fps</option>
-            <option value="high">High — fast links · 1920 px · 25 fps</option>
+          <label><span data-ko="화면 잠금 시">Screen lock</span><select id="lock_action"><option value="pause" data-ko="일시정지">Pause</option><option value="stop" data-ko="정지">Stop</option><option value="disconnect" data-ko="연결 끊기">Disconnect</option></select></label>
+          <label class="quality"><span data-ko="화질">Quality</span><select id="quality">
+            <option value="medium" data-ko="중간 — 균형 · 1280 px · 20 fps" selected>Medium — balanced · 1280 px · 20 fps</option>
+            <option value="saver" data-ko="데이터 절약 — 최소 사용량 · 640 px · 8 fps">Saver — least data · 640 px · 8 fps</option>
+            <option value="low" data-ko="낮음 — 느린 연결용 · 854 px · 12 fps">Low — slow or high-latency links · 854 px · 12 fps</option>
+            <option value="sharp" data-ko="선명한 텍스트 — 해상도 우선 · 1920 px · 12 fps">Sharp — crisp text, fewer frames · 1920 px · 12 fps</option>
+            <option value="high" data-ko="높음 — 빠른 연결용 · 1920 px · 25 fps">High — fast links · 1920 px · 25 fps</option>
           </select></label>
-          <label>Viewport<select id="view"><option value="fit">Fit</option><option value="actual">1:1</option><option value="fill">Fill</option></select></label>
-          <label>Pointer<select id="pointer"><option value="abs">Absolute</option><option value="rel">Relative</option></select></label>
+          <label><span data-ko="화면 맞춤">Viewport</span><select id="view"><option value="fit" data-ko="맞춤">Fit</option><option value="actual" data-ko="원본(1:1)">1:1</option><option value="fill" data-ko="채우기">Fill</option></select></label>
+          <label><span data-ko="포인터">Pointer</span><select id="pointer"><option value="abs" data-ko="절대 좌표">Absolute</option><option value="rel" data-ko="상대 이동">Relative</option></select></label>
         </div>
         <div class="row alerts">
-          <label class="check"><input type="checkbox" id="hud"> Show HUD</label>
-          <label class="check"><input type="checkbox" id="sound"> Alert sound (activate on the console)</label>
+          <label class="check"><input type="checkbox" id="hud"><span data-ko="HUD 표시">Show HUD</span></label>
+          <label class="check"><input type="checkbox" id="sound"><span data-ko="경고음 (콘솔에서 활성화)">Alert sound (activate on the console)</span></label>
         </div>
-        <div class="row"><button class="primary" id="save">Save host</button><button type="reset">Clear</button></div>
+        <div class="row"><button class="primary" id="save" data-ko="호스트 저장">Save host</button><button type="reset" data-ko="초기화">Clear</button></div>
       </form>
     </div>
     <p id="error" role="alert"></p>

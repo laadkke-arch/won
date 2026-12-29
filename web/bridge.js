@@ -14,6 +14,8 @@ const ConsoleBridge = (() => {
 
   function display(core, args, get = id => document.getElementById(id)) {
     const applied = [];
+    if (["en", "ko"].includes(args.lang) && typeof window !== "undefined" &&
+        window.ConsoleI18n?.setLang(args.lang)) applied.push("lang");
     if (["low", "medium", "high", "saver", "sharp"].includes(args.quality) &&
         core.setQuality(args.quality)) applied.push("quality");
     if (["abs", "rel"].includes(args.pointer) && core.setPointer(args.pointer)) applied.push("pointer");

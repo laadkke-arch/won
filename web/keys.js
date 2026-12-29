@@ -1,6 +1,41 @@
 "use strict";
 
+const keyCopy = {
+  limit: ["Maximum length is 1024 characters.", "최대 1024자까지 입력할 수 있습니다."],
+  character: ["Unsupported character at position {0}.", "{0}번째 문자는 미국식 키보드로 입력할 수 없습니다."],
+  host: ["Unsupported host limits.", "호스트의 입력 제한을 지원하지 않습니다."],
+  combo: ["{0}", "{0} 보내기"],
+  sent: ["Sent {0}", "{0} 전송 완료"],
+  failed: ["Not sent: {0}", "전송 실패 · {0}"],
+  preview: ["{0} characters · {1} lines · about {2} s", "{0}자 · {1}줄 · 약 {2}초"],
+  waiting: ["Waiting for the host to enable typing…", "호스트에서 입력을 허용할 때까지 기다리는 중…"],
+  typing: ["Typing {0} / {1}", "입력 중 · {0} / {1}자"],
+  typed: ["Typed {0} characters", "{0}자 입력 완료"],
+  stopped: ["Stopped after {0} of {1} characters", "총 {1}자 중 {0}자 입력 후 중지"]
+};
+const keyReasons = {
+  input_held: ["Release held input.", "누르고 있는 키와 버튼을 놓으세요."],
+  busy: ["Another sequence is running.", "다른 키 입력이 진행 중입니다."],
+  timeout: ["Timed out.", "응답 시간이 초과되었습니다."],
+  input: ["Interrupted.", "다른 입력으로 중단되었습니다."],
+  released: ["Cancelled.", "취소되었습니다."],
+  offline: ["Offline.", "연결이 끊겼습니다."],
+  unfocused: ["Window inactive.", "창이 비활성 상태입니다."],
+  capture_unavailable: ["Capture lost.", "화면 캡처가 중단되었습니다."],
+  view_unavailable: ["Video interrupted.", "영상이 끊겼습니다."],
+  session_active: ["Session active.", "세션이 진행 중입니다."],
+  rejected: ["Request rejected.", "호스트에서 요청을 거부했습니다."],
+  invalid: ["Invalid keys.", "잘못된 키 조합입니다."],
+  unsupported: ["Unsupported by host.", "호스트에서 지원하지 않습니다."],
+  unavailable: ["Manual input unavailable.", "수동 입력을 사용할 수 없습니다."],
+  stopped: ["Stopped.", "중지되었습니다."]
+};
+
 const ConsoleKeys = (() => {
+  function format(copy, ...args) {
+    const lang = typeof window !== "undefined" && window.ConsoleI18n?.lang === "ko" ? 1 : 0;
+    return copy[lang].replace(/\{(\d+)\}/g, (_, i) => Array.isArray(args[i]) ? args[i][lang] : args[i]);
+  }
   const combos = [
     ["Ctrl+Alt+Del", ["ControlLeft", "AltLeft", "Delete"]],
     ["Alt+Tab", ["AltLeft", "Tab"]], ["Win", ["MetaLeft"], "Win / Meta"],
@@ -22,9 +57,9 @@ const ConsoleKeys = (() => {
 
   function textToSteps(text) {
     const chars = Array.from(text.replace(/\r\n?/g, "\n"));
-    if (chars.length > 1024) throw new RangeError("Maximum length is 1024 characters.");
+    if (chars.length > 1024) throw new RangeError(format(keyCopy.limit));
     return chars.map((c, index) => {
-      if (!layout.has(c)) throw new RangeError("Unsupported character at position " + (index + 1) + ".");
+      if (!layout.has(c)) throw new RangeError(format(keyCopy.character, index + 1));
       return layout.get(c).slice();
     });
   }
@@ -38,7 +73,7 @@ const ConsoleKeys = (() => {
     let run = [], ms = 0;
     for (const step of steps) {
       const cost = duration([step], limits.hold_default_ms, limits.gap_default_ms, limits.stagger_ms);
-      if (cost > limits.duration_ms || !limits.steps) throw new RangeError("Unsupported host limits.");
+      if (cost > limits.duration_ms || !limits.steps) throw new RangeError(format(keyCopy.host));
       if (run.length >= limits.steps || ms + cost > limits.duration_ms) {
         result.push(run);
         run = [];
@@ -56,22 +91,20 @@ const ConsoleKeys = (() => {
     const bar = get("combo-bar"), status = get("extras-status"), open = get("paste-open");
     const dialog = get("paste"), text = get("paste-text"), preview = get("paste-preview");
     const send = get("paste-send"), cancel = get("paste-cancel");
-    const reasons = {
-      input_held: "Release held input.", busy: "Another sequence is running.", timeout: "Timed out.",
-      input: "Interrupted.", released: "Cancelled.", offline: "Offline.", unfocused: "Window inactive.",
-      capture_unavailable: "Capture lost.", view_unavailable: "Video interrupted.",
-      session_active: "Session active.", rejected: "Request rejected.", invalid: "Invalid keys.",
-      unsupported: "Unsupported by host.", unavailable: "Manual input unavailable."
-    };
-    let typing = false, tooLong = false;
-    for (const [label, step, title] of combos) {
+    // Retain only a label and counts or key names, never the text to type.
+    let message, typing = false, tooLong = false;
+    function report(...args) {
+      message = args;
+      status.textContent = format(...message);
+    }
+    for (const [label, step] of combos) {
       const button = document.createElement("button");
       button.textContent = label;
-      button.title = title || label;
       button.onmousedown = event => event.preventDefault();
       button.onclick = async () => {
         const result = await core.sequence([step], {hold_ms: 50});
-        status.textContent = result.ok ? "Sent " + label : "Not sent: " + (reasons[result.reason] || "Stopped.");
+        if (result.ok) report(keyCopy.sent, label);
+        else report(keyCopy.failed, Object.hasOwn(keyReasons, result.reason) ? keyReasons[result.reason] : keyReasons.stopped);
       };
       bar.append(button);
     }
@@ -79,26 +112,31 @@ const ConsoleKeys = (() => {
     function update() {
       const state = core.state();
       const visible = state.controller && state.features.includes("key_sequence") && !!state.sequence;
-      bar.hidden = open.hidden = !visible;
-      if (visible) get("extras").hidden = false;
+      if (bar.hidden !== !visible) bar.hidden = !visible;
+      if (open.hidden !== !visible) open.hidden = !visible;
+      if (visible && get("extras").hidden) get("extras").hidden = false;
       const {keys, buttons, sequencing} = state.local;
-      open.disabled = !state.manual || sequencing || typing;
+      const disabled = !state.manual || sequencing || typing;
+      if (open.disabled !== disabled) open.disabled = disabled;
+      const disableCombos = disabled || state.input !== "live" || !!keys || !!buttons;
       for (const button of bar.children) {
-        button.disabled = open.disabled || state.input !== "live" || !!keys || !!buttons;
+        if (button.disabled !== disableCombos) button.disabled = disableCombos;
       }
-      cancel.hidden = !typing;
+      if (cancel.hidden !== !typing) cancel.hidden = !typing;
       if (dialog.open) {
         if (!visible || !["idle", "stopped"].includes(state.session?.state)) dialog.close();
-        else send.disabled = open.disabled || !text.value || preview.classList.contains("invalid");
+        else {
+          const blocked = disabled || !text.value || preview.classList.contains("invalid");
+          if (send.disabled !== blocked) send.disabled = blocked;
+        }
       }
     }
     function check() {
       try {
-        if (tooLong) throw new RangeError("Maximum length is 1024 characters.");
+        if (tooLong) throw new RangeError(format(keyCopy.limit));
         const steps = textToSteps(text.value);
         const lines = steps.length ? text.value.split("\n").length : 0;
-        preview.textContent = steps.length + " characters · " + lines + " lines · about " +
-          (duration(steps) / 1000).toFixed(1) + " s";
+        preview.textContent = format(keyCopy.preview, steps.length, lines, (duration(steps) / 1000).toFixed(1));
         preview.classList.remove("invalid");
       } catch (error) {
         preview.textContent = error.message;
@@ -143,13 +181,13 @@ const ConsoleKeys = (() => {
       typing = true;
       update();
       let done = 0;
-      status.textContent = "Waiting for the host to enable typing…";
+      report(keyCopy.waiting);
       if (await core.enableTyping()) {
         try {
           for (const run of runs) {
             const state = core.state();
             if (!state.manual || state.input !== "live") break;
-            status.textContent = "Typing " + done + " / " + steps.length;
+            report(keyCopy.typing, done, steps.length);
             const result = await core.sequence(run);
             done += result.steps_done || 0;
             if (!result.ok) break;
@@ -159,10 +197,19 @@ const ConsoleKeys = (() => {
         }
       }
       typing = false;
-      status.textContent = done === steps.length ? "Typed " + done + " characters" :
-        "Stopped after " + done + " of " + steps.length + " characters";
+      if (done === steps.length) report(keyCopy.typed, done);
+      else report(keyCopy.stopped, done, steps.length);
       update();
     };
+    function translate() {
+      combos.forEach(([label, , title], i) => {
+        bar.children[i].title = format(keyCopy.combo, title || label);
+      });
+      if (message) status.textContent = format(...message);
+      if (dialog.open) check();
+    }
+    window.ConsoleI18n?.subscribe(translate);
+    translate();
     core.subscribe(update);
     update();
   }

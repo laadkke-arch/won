@@ -12,8 +12,8 @@
   --radius: 7px;  --radius-lg: 14px;
   --ctl: 36px;  --ctl-compact: 30px;  --ctl-touch: 44px;
   --gap: 8px;   --pad: clamp(10px, 1.2vw, 20px);
-  --text: 14px/1.4 system-ui, "Malgun Gothic", sans-serif;
-  --mono: 13px/1.4 ui-monospace, monospace;
+  --text: 14px/1.4 system-ui, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --mono: 13px/1.4 ui-monospace, Consolas, "Malgun Gothic", monospace;
   --mint: var(--accent);            /* kept: existing rules reference it */
 }
 /* tokens:end */
@@ -21,6 +21,7 @@
 * { box-sizing: border-box }
 [hidden] { display: none !important }
 :root { background: var(--page); color: var(--ink); font: var(--text); accent-color: var(--accent) }
+:root:lang(ko) { word-break: keep-all }
 body, h1, h2, p { margin: 0 }
 h1 { font-size: 30px; letter-spacing: -.04em }
 h2 { font-size: 17px; margin-bottom: 14px }
@@ -72,7 +73,8 @@ header .pills { min-width: 0; max-width: 100%; gap: 6px; font-size: 13px }
 #state, #where, #report, #detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 #state:not(:empty)::before { content: " · "; white-space: pre }
 #where { flex: 1; min-width: 0; text-align: center; color: var(--muted); font-size: 13px }
-nav, #stop { flex: none }
+nav, #stop, #lang { flex: none; white-space: nowrap }
+#lang { min-width: 58px; padding-inline: 8px; color: var(--accent) }
 nav button { white-space: nowrap; padding-inline: 9px }
 nav svg {
   display: none; width: 18px; height: 18px; fill: none; stroke: currentColor;
@@ -152,15 +154,26 @@ form .alerts { flex-wrap: wrap; gap: 0 18px; margin-top: 0 }
   header button { padding: 4px 6px }
   #state, #where { display: none }
   .pills { margin-right: auto }
-  #stop { margin-left: 0; max-width: 150px }
+  #stop { margin-left: 0; font-size: 13px }
+  #stop:disabled { font-size: 12px }
 }
-@media (max-width: 700px) {
+@media (max-width: 719px) {
   header { padding-inline: 5px }
   header .pills, #stop:disabled { font-size: 11px }
   .pill { padding-inline: 4px; white-space: normal; text-align: center; line-height: 1.1 }
   .light::before { display: none }
+  #lang { min-width: 44px; padding-inline: 3px }
   header nav button:has(svg) { padding-inline: 4px }
-  #stop { max-width: 118px; font-size: 13px }
+  #stop { font-size: 12px }
+}
+@media (max-width: 559px) {
+  header { padding-block: 2px }
+  header .row { display: grid; grid-template-columns: auto 1fr auto; height: auto; gap: 2px }
+  header .pills { grid-column: 1 / -1 }
+  #lang { grid-column: 1 }
+  nav { grid-column: 2; justify-self: end }
+  #stop { grid-area: 2 / 3 }
+  #report, #detail { margin-top: 1px; min-height: 0; font-size: 11px; line-height: 13px }
 }
 @media (pointer: coarse) {
   main { --ctl: var(--ctl-touch) }

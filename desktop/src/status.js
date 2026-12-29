@@ -23,8 +23,8 @@ function statusKey({label, locked, shortcut, legacy, status: s}) {
   return JSON.stringify([label, locked, shortcut, legacy, s?.link, s?.controller, s?.session?.state,
     s?.session?.pending, s?.release_status, s?.input, s?.video, s?.alert]);
 }
-function changed(last, name, data) {
-  const key = name === "status:update" ? statusKey(data) : JSON.stringify(data);
+function changed(last, name, data, lang = "en") {
+  const key = lang + (name === "status:update" ? statusKey(data) : JSON.stringify(data));
   if (last.get(name) === key) return false;
   last.set(name, key);
   return true;

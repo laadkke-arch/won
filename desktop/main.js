@@ -15,14 +15,27 @@ const demoHost = require("./src/demo");
 const diagnostics = require("./src/diagnostics");
 
 scheme.register(protocol);
-let requested;
+let requested, lang;
+const korean = {
+  "Remote Console": "원격 콘솔", "Show remote console": "원격 콘솔 열기", Quit: "종료",
+  "Not connected": "연결 안 됨", "Status unknown": "상태 확인 불가", "Pairing required": "페어링 필요",
+  Controller: "제어 중", "Read-only": "읽기 전용", connecting: "연결 중", reconnecting: "재연결 중",
+  disconnected: "연결 끊김", idle: "대기", starting: "시작 중", running: "실행 중", paused: "일시정지됨",
+  stopping: "정지 중", stopped: "정지됨", fault: "오류", sent: "해제 전송 완료", failed: "해제 실패",
+  pending: "해제 확인 중", unknown: "해제 상태 불명", [stop.viewer]: stop.koViewer,
+  "Starting local demo…": "로컬 데모 시작 중…", "A local host is already running": "로컬 호스트가 이미 실행 중입니다.",
+  "Demo unavailable": "데모를 시작할 수 없습니다.", "Could not save diagnostics.": "진단 정보를 저장하지 못했습니다.",
+  "Connection unavailable. Open the address again.": "연결할 수 없습니다. 주소를 다시 열어 주세요."
+};
+const translate = text => lang === "ko" ? korean[text] ?? text : text;
 app.on("web-contents-created", (_event, wc) => {
   if (!security.verified(wc.getLastWebPreferences(), app.isPackaged, requested)) app.exit(1);
 });
 
 function create(kind, ses, local = false) {
   requested = security.preferences(kind, ses, app.isPackaged);
-  if (local) requested.additionalArguments = ["--local-demo"];
+  requested.additionalArguments = ["--lang-" + lang];
+  if (local) requested.additionalArguments.push("--local-demo");
   try {
     if (kind === "shell") return new BrowserWindow({width: 1360, height: 920, minWidth: 560, minHeight: 420,
       backgroundColor: "#0d1117", show: false, webPreferences: requested});
@@ -41,7 +54,7 @@ const locked = s => !!s?.controller && ["starting", "running", "paused", "stoppi
 const wc = () => current?.view.webContents;
 const lastIpc = new Map();
 function push(name, data) {
-  if (changed(lastIpc, name, data)) channels.send(shell, name, data);
+  if (changed(lastIpc, name, data, lang)) channels.send(shell, name, data);
 }
 
 function layout() {
@@ -67,26 +80,27 @@ function render() {
   const label = !current ? "Not connected" : !s ? "Status unknown" :
     s.link === "pairing_required" ? "Pairing required" : s.link !== "connected" ? s.link :
     s.controller ? "Controller" : "Read-only";
-  const button = stop.button(!!current, s, !!pendingStop);
-  const key = [label, button.label, s?.session?.state, s?.release_status].join("/");
+  const button = stop.button(!!current, s, !!pendingStop, lang);
+  const key = [lang, label, button.label, s?.session?.state, s?.release_status].join("/");
   if (key !== lastTray) {
     lastTray = key;
-    tray.setToolTip(["Remote Console", label, s?.session?.state, s?.release_status].filter(Boolean).join(" · "));
+    tray.setToolTip(["Remote Console", label, s?.session?.state, s?.release_status].filter(Boolean).map(translate).join(" · "));
     tray.setContextMenu(Menu.buildFromTemplate([
-      {label: "Show remote console", click: show},
+      {label: translate("Show remote console"), click: show},
       {label: button.label, enabled: button.enabled, click: press},
-      {type: "separator"}, {label: "Quit", click: () => app.quit()}
+      {type: "separator"}, {label: translate("Quit"), click: () => app.quit()}
     ]));
   }
-  push("status:update", {status: s ?? null, label, locked: locked(s), shortcut: registered, legacy: !!current?.legacy});
+  push("status:update", {status: s ?? null, label: translate(label), locked: locked(s),
+    shortcut: registered, legacy: !!current?.legacy});
   let title = result?.title || "";
   if (result?.detail) {
     const snapshot = s?.session && s.session.seq >= result.session?.seq ? s.session : result.session;
-    title += " · " + stop.engine(snapshot);
+    title += " · " + stop.engine(snapshot, lang);
   }
-  push("stop:state", {...button, title, detail: result?.detail ?? "", notice});
+  push("stop:state", {...button, title, detail: result?.detail ?? "", notice: translate(notice)});
   push("connect:state", {open: !!current, compact, fullscreen: win.isFullScreen(), retry: !current && !!lastProfile});
-  push("demo:state", {available: demoHost.available(), running: !!demo, message: demoMessage});
+  push("demo:state", {available: demoHost.available(), running: !!demo, message: translate(demoMessage)});
 }
 function command(name, args, timeout = 1000) {
   const target = wc();
@@ -137,7 +151,7 @@ function outcome(value) {
 }
 function fallback() {
   dispose(true);
-  outcome(stop.result(null, 0));
+  outcome(stop.result(null, 0, false, lang));
 }
 
 async function press() {
@@ -153,7 +167,7 @@ async function press() {
   const answer = await request;
   if (pendingStop !== request || current !== c) return;
   pendingStop = null;
-  const checked = stop.result(answer, performance.now() - started, c.legacy);
+  const checked = stop.result(answer, performance.now() - started, c.legacy, lang);
   if (checked.outcome === "fallback") return fallback();
   outcome(checked);
 }
@@ -210,6 +224,15 @@ function setCompact(value) {
   render();
 }
 function setWindow(args) {
+  if ("lang" in args) {
+    if (args.lang !== lang && !locked(status())) {
+      lang = args.lang;
+      if (result) result = stop.describe(result, lang);
+      render();
+      if (current) command("display_prefs", {lang});
+    }
+    return lang;
+  }
   if ("compact" in args) setCompact(args.compact);
   if ("fullscreen" in args) {
     if (compact) setCompact(false);
@@ -293,6 +316,8 @@ function open(profile, once = false, local = false) {
   });
   contents.on("did-finish-load", () => {
     if (current === c && compact) watch(c, true);
+    // A navigation reuses the view's original preload arguments.
+    if (current === c) command("display_prefs", {lang});
   });
   contents.on("did-fail-load", (_event, code, _description, _url, mainFrame) => {
     if (mainFrame && code !== -3) schedule(c);
@@ -325,7 +350,7 @@ function received(s) {
     if (!c.configured) {
       c.configured = true;
       const {quality, view, hud, sound, pointer} = c.profile;
-      command("display_prefs", {quality, view, hud, sound, pointer}).then(answer => {
+      command("display_prefs", {quality, view, hud, sound, pointer, lang}).then(answer => {
         if (current === c && answer) {
           c.legacy = answer.reason === "unsupported";
           render();
@@ -486,10 +511,13 @@ async function quit(event) {
   app.quit();
 }
 function start() {
+  // Node's test runner also launches the shell directly, without the shortcut test flag.
+  lang = process.env.WON_OPERATOR_TEST === "1" ? (process.env.WON_TEST_LOCALE === "ko" ? "ko" : "en") :
+    !process.env.NODE_TEST_CONTEXT && /^ko\b/i.test(app.getLocale() || "") ? "ko" : "en";
   saved = store(app.getPath("userData"));
   const local = memory();
   probeSession = memory();
-  scheme.install(local);
+  scheme.install(local, () => lang);
   Menu.setApplicationMenu(null);
   win = create("shell", local);
   shell = win.webContents;

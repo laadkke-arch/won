@@ -21,7 +21,7 @@ node --test "desktop/tests/*.test.cjs"
 python -B -m server --help
 ```
 
-Expect 35 passing web Node tests, 17 passing desktop unit/security lint tests, a clean offline start and stop, successful help output and no dependency conflicts. Investigate unexpected skips. The workflow uses read-only repository access and needs no private settings or devices. Chromium, the Electron end-to-end suite and the interactive demo are separate because they need additional runtime setup or operator interaction.
+Expect 40 passing web Node tests, 17 passing desktop unit/security lint tests, a clean offline start and stop, successful help output and no dependency conflicts. Investigate unexpected skips. The workflow uses read-only repository access and needs no private settings or devices. Chromium, the Electron end-to-end suite and the interactive demo are separate because they need additional runtime setup or operator interaction.
 
 ## Server and local demo
 
@@ -73,7 +73,10 @@ node --test "tests_browser/*.test.cjs"
 .\.venv\Scripts\python.exe -B -m server.tests.browser_extras
 .\.venv\Scripts\python.exe -B -m server.tests.browser_polish
 .\.venv\Scripts\python.exe -B tests_browser/polish_audit.py
+.\.venv\Scripts\python.exe -B -m server.tests.browser_i18n
 ```
+
+The language runner checks both the WebDriver English default and a simulated Korean browser without the automation flag. It switches languages on the pairing and console pages, verifies storage and the existing pairing cookie, and checks the session, manual controls, dialogs, HUD and timeline. It also checks that status and export tokens stay in English.
 
 The two polish runners check the revised action bar, initial decode, preset changes, stream stalls during pause, release failures, fixed action positions, focus, shortcuts, responsive sizing and rendering budgets. On any platform, use a Python environment with the browser dependencies and set the Playwright paths for the real-host runners.
 
@@ -94,13 +97,31 @@ npm.cmd audit
 cd ..
 ```
 
-The standalone security lint is also included in `npm.cmd test`. The E2E command runs both files with `node --test --test-concurrency=1 "tests/e2e/*.spec.cjs"` to avoid sharing the host lock and shortcut concurrently. The real Electron suite includes a 60-second demo, controller and viewer roles, a simulated lock, paired and legacy STOP feedback, timeout and second-press fallback, stale status, navigation and permission denials, focus loss, compact mode, renderer recovery, one-dialog diagnostics and normal and abrupt parent shutdown. The test harness drops bridge replies or status in main to exercise missing messages. It simulates the shortcut callback and screen lock. It substitutes a save destination for the native dialog and verifies the actual JSON file.
+The standalone security lint is also included in `npm.cmd test`. The E2E command runs all three files with `node --test --test-concurrency=1 "tests/e2e/*.spec.cjs"` to avoid sharing the host lock and shortcut concurrently. The language tests set `WON_OPERATOR_TEST=1` and `WON_TEST_LOCALE=ko` for Korean. Other Node test launches default to English. Normal launches follow Electron’s locale.
+
+The real Electron suite includes a 60-second demo, controller and viewer roles, a simulated lock, paired and legacy STOP feedback, timeout and second-press fallback, stale status, navigation and permission denials, focus loss, compact mode, renderer recovery, one-dialog diagnostics and normal and abrupt parent shutdown. The test harness drops bridge replies or status in main to exercise missing messages. It simulates the shortcut callback and screen lock. It substitutes a save destination for the native dialog and verifies the actual JSON file.
 
 Compact-mode tests dispatch touch and wheel events before and after a page reload. They check page events, outbound commands and host state, then verify that STOP works and Restore permits input again. They also exercise an unexpected live-input status, open development tools and a simulated debugger attachment failure. A separate test closes the console page during STOP and checks for an unconfirmed release with no main-process exception. Physical touchscreen testing remains outstanding.
 
 For a manual pass, verify the global shortcut with the app in the background, tray behavior, native save dialog, lock and suspend on the target laptop. Check feedback after a failed release and have an independent stop path ready for any authorized physical test.
 
 ## Tested scope
+
+### Korean and English on Windows 11 x64
+
+The local rerun passed all 235 previous checks and 15 new checks for **250 distinct passes, four expected skips and zero failures**. The 27 existing test files at `3cdf444` are unchanged. Run `git diff --name-status 3cdf444 -- server/tests tests_browser desktop/tests` to see the three additions.
+
+| Suite | Passed | Skipped |
+| --- | ---: | ---: |
+| Python discovery | 116 | 4 |
+| Web Node | 35 + 5 | 0 |
+| Chromium, six runners in the order above | 11 + 11 + 10 + 12 + 2 + 7 | 0 |
+| Desktop Node including security lint | 17 | 0 |
+| Electron suite, including two new app tests and one preference and STOP validation test | 14 + 7 + 3 | 0 |
+
+Three Linux launcher tests and one optional external HID test skipped. The four security checks also passed separately and count once. The offline example, CLI help and dependency checks passed. npm audit found zero vulnerabilities.
+
+On a Korean Windows system Electron selected Korean without a test override. At 1360 × 816, **호스트 저장** and **Save host** both ended at 734 px in a 779 px content area. The app switched the pairing page and demo console in place. The Korean browser checks found no horizontal overflow or wrapped button text at 1360 × 920, 1360 × 816, 1280 × 800, 1024 × 640, 720 × 800 and 390 × 844. Emergency release stayed in place through idle, running, paused and fault states. The five-second Korean idle check found zero mutations outside the round-trip time, Details and optional controls. Tests used synthetic capture, a fake engine and in-memory input over loopback. Physical input delivery and remote routing remain unverified.
 
 ### Operator UI polish on Windows 11 x64
 

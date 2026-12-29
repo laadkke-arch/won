@@ -14,13 +14,15 @@
     <div class="identity"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
         <path d="M11 4H6a2 2 0 0 0-2 2v5m17-7h5a2 2 0 0 1 2 2v5M4 21v5a2 2 0 0 0 2 2h5m17-7v5a2 2 0 0 1-2 2h-5"/>
         <circle cx="16" cy="16" r="5"/><path d="M16 8v3m0 10v3M8 16h3m10 0h3"/>
-      </svg> Remote console</div>
+      </svg> Remote console
+      <button type="button" id="lang-toggle" lang="ko">한국어</button>
+    </div>
     <h1>Pair this device</h1>
     <p>Enter the pairing code from the person operating the capture host.</p>
     <form id="pair" method="post" action="/api/pair" autocomplete="off">
       <label for="code">Pairing code</label>
       <input type="password" autocomplete="off" id="code" required maxlength="64" autofocus
-             autocapitalize="off" spellcheck="false" aria-describedby="pair-error">
+             autocapitalize="off" spellcheck="false" aria-describedby="pair-error" placeholder="Pairing code">
       <p id="pair-error" role="alert"></p>
       <button class="primary" type="submit">Pair and connect
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
@@ -32,7 +34,7 @@
       <p>The capture host shows it to its operator. Ask them to read it to you over a channel you trust.
         Type the code here only. It is never put in a link, and this page does not store it.</p>
     </details>
-    <noscript>Enable JavaScript to pair.</noscript>
+    <noscript><span lang="ko">페어링하려면 자바스크립트를 켜세요.</span> Enable JavaScript to pair.</noscript>
   </main>
 </body>
 </html>

@@ -8,6 +8,10 @@ Use the [deployment runbook](docs/DEPLOYMENT.md) for a Linux capture host, the [
 
 ## Open the console as an operator
 
+한국어 환경에서는 페어링 화면, 원격 콘솔, 데스크톱 앱이 자동으로 한국어로 열립니다. 상단의 **EN** 또는 **한국어**를 누르면 연결을 유지한 채 표시 언어를 바꿀 수 있습니다.
+
+The browser and desktop app open in Korean when their display language is Korean. Otherwise they open in English. Select **EN** or **한국어** to switch immediately. The choice stays in memory and affects only the local interface.
+
 Use a modern desktop browser or the optional [operator app](desktop/README.md), the current HTTPS address from the capture host operator and a pairing code. If the browser runs on the capture host, you can use the local HTTP address. Loopback addresses always refer to the machine running the browser.
 
 1. Open the address and enter the code in the form. Keep the code out of URLs, command history and recordings.

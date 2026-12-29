@@ -10,12 +10,18 @@ const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 's
 function register(protocol) {
   protocol.registerSchemesAsPrivileged([{scheme: "app", privileges: {standard: true, secure: true}}]);
 }
-function install(session) {
+function install(session, language) {
   session.protocol.handle("app", async request => {
     const url = new URL(request.url);
     const file = files.get(url.pathname);
     if (!file || url.host !== "shell" || url.search || request.method !== "GET") return new Response(null, {status: 404});
-    return new Response(await fs.readFile(path.join(__dirname, "../ui", file[0])), {headers: {
+    let body = await fs.readFile(path.join(__dirname, "../ui", file[0]));
+    // A shell reload keeps the launch arguments but should show the current language.
+    if (url.pathname === "/") {
+      const lang = language() === "ko" ? "ko" : "en";
+      body = body.toString("utf8").replace('<html lang="en">', '<html lang="' + lang + '" data-shell-lang="' + lang + '">');
+    }
+    return new Response(body, {headers: {
       "Content-Type": file[1] + "; charset=utf-8", "Content-Security-Policy": csp,
       "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"
     }});
