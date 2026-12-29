@@ -23,11 +23,12 @@ const status = {v: 1, n: 1, link: "connected", controller: true, release_status:
   input: "off", video: "ready", alert: "none", can: {emergency_release: true, pause: true, takeover: false}};
 const reply = {v: 1, id: 1, ok: true, reason: null, joined: false, release_status: "sent", session: status.session};
 
-test("T-D1 exact origins, profile fields, temporary names, counts and atomic file", t => {
+test("T-D1 exact origins, profile fields, counts and atomic file", t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "operator-store-"));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   const db = store(dir);
-  for (const url of ["https://a.trycloudflare.com", "https://trycloudflare.com", "https://A.trycloudflare.com.",
+  for (const url of ["http://a.trycloudflare.com", "https://a.trycloudflare.com/?code=x",
+    "https://x@y.trycloudflare.com", "https://a.trycloudflare.com/p", "https://a.trycloudflare.com/#x",
     "https://u@a.net", "https://a:b@a.net", "https://a.net/p", "https://a.net/?", "https://a.net/#",
     "https://a.net/a/..", "http://a.net", "http://127.0.0.2", "http://127.1", "ftp://a.net"]) {
     assert.throws(() => db.save({...profile, url}));
@@ -37,7 +38,6 @@ test("T-D1 exact origins, profile fields, temporary names, counts and atomic fil
   }
   for (const nickname of ["", "  ", "a\n", "a".repeat(41)]) assert.throws(() => db.save({...profile, nickname}));
   assert.ok(profiles.normalize({...profile, nickname: "a".repeat(40)}));
-  assert.equal(profiles.origin("https://a.trycloudflare.com", true), "https://a.trycloudflare.com");
   for (let i = 0; i < 32; i++) db.save({...profile, extra: "ignored"});
   assert.throws(() => db.save(profile));
   const file = path.join(dir, "profiles.json");
@@ -49,6 +49,28 @@ test("T-D1 exact origins, profile fields, temporary names, counts and atomic fil
   fs.writeFileSync(file, JSON.stringify(data));
   assert.ok(!("extra" in store(dir).list().profiles[0]));
   assert.deepEqual(fs.readdirSync(dir), ["profiles.json"]);
+});
+
+test("T-D1 saved HTTPS origins retain preferences and derive temporary warnings without new fields", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "operator-hosts-"));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const db = store(dir);
+  const prefs = {nickname: "Remote host", transport: "other", quality: "sharp", view: "actual",
+    pointer: "rel", hud: true, sound: true, lock_action: "stop"};
+  const save = channels.table["profiles:save"][2];
+  const temporary = ["https://trycloudflare.com", "https://A.trycloudflare.com./",
+    "https://a.b.trycloudflare.com:8443", "https://a.trycloudflare.com:443/"];
+  for (const url of [...temporary, profile.url, "https://nottrycloudflare.com", "https://trycloudflare.com.example.net"]) {
+    const input = {...prefs, url};
+    assert.ok(save(input));
+    for (const key of ["code", "cookie", "token", "password", "temporary"]) assert.ok(!save({...input, [key]: "x"}));
+    const p = db.save({...input, code: "x", cookie: "y", token: "z"}).profiles.at(-1);
+    assert.deepEqual(p, {...prefs, id: p.id, url: new URL(url).origin});
+    assert.equal(profiles.temporary(p.url), temporary.includes(url));
+  }
+  const data = db.select(db.list().profiles[0].id);
+  assert.deepEqual(store(dir).list(), data);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "profiles.json"), "utf8")), data);
 });
 
 test("T-D2 malformed status does not renew freshness", () => {

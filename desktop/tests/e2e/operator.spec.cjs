@@ -32,8 +32,8 @@ async function until(fn, ms = 7000) {
     await wait(40);
   }
 }
-async function launch(t, data = dir()) {
-  const app = await _electron.launch({args: [desktop, "--user-data-dir=" + data],
+async function launch(t, data = dir(), extraArgs = []) {
+  const app = await _electron.launch({args: [desktop, "--user-data-dir=" + data, ...extraArgs],
     env: {...process.env, WON_OPERATOR_TEST: "1"}, timeout: 15000});
   const processHandle = app.process();
   const shell = await app.firstWindow({timeout: 8000});
@@ -438,13 +438,86 @@ async function legacy(t) {
   return {url: "http://127.0.0.1:" + port, code};
 }
 
-test("T-E8/12 temporary URLs, profile privacy, fresh pairing and 0d1121b observed STOP", async t => {
+test("T-E8 save a temporary HTTPS host, verify warnings, reconnect, edit and delete offline", async t => {
+  // Block external DNS and proxy routing for the probes and failed connections.
+  const offline = ["--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND"];
+  const data = dir(), file = path.join(data, "profiles.json");
+  const {app, shell} = await launch(t, data, offline);
+  const url = "https://offline-fixture.trycloudflare.com";
+  await shell.fill("#url", url);
+  await shell.waitForSelector('#tunnel-warning:has-text("if the tunnel restarts")');
+  assert.equal(await shell.inputValue("#transport"), "other");
+  await shell.selectOption("#transport", "lan_https");
+  await shell.fill("#url", url + "/");
+  assert.equal(await shell.inputValue("#transport"), "lan_https");
+  await shell.click("#once");
+  await shell.waitForSelector('#report:has-text("Open the address again")');
+  assert.ok(!fs.existsSync(file));
+  assert.ok(await shell.isHidden("#retry"));
+
+  await shell.fill("#nickname", "Bench");
+  await shell.fill("#url", "http://offline-fixture.trycloudflare.com");
+  await shell.click("#save");
+  await shell.waitForSelector("#error:not(:empty)");
+  assert.ok(!fs.existsSync(file));
+  await shell.fill("#url", url + "/");
+  assert.equal(await shell.inputValue("#transport"), "other");
+  await shell.selectOption("#quality", "sharp");
+  await shell.selectOption("#view", "actual");
+  await shell.selectOption("#pointer", "rel");
+  await shell.check("#hud");
+  await shell.check("#sound");
+  await shell.click("#save");
+  await shell.waitForSelector('#hosts .saved:has-text("Choose Connect")');
+  await shell.waitForSelector('#hosts button:focus:text-is("Connect")');
+  assert.equal(await shell.innerText("#hosts .card-origin"), url);
+  assert.equal(await shell.innerText("#error"), "");
+  assert.ok(await shell.isHidden("#tunnel-warning"));
+  assert.match(await shell.innerText("#hosts .tunnel-warning"), /if the tunnel restarts/);
+  const profile = JSON.parse(fs.readFileSync(file, "utf8")).profiles[0];
+  assert.deepEqual(profile, {id: profile.id, nickname: "Bench", url, transport: "other", quality: "sharp",
+    view: "actual", pointer: "rel", hud: true, sound: true, lock_action: "pause"});
+  await shell.click("#lang");
+  await shell.waitForSelector('#hosts .saved:has-text("연결")');
+  await shell.waitForSelector('#hosts .tunnel-warning:has-text("터널을 다시 시작")');
+  await shell.click('#hosts button:text-is("수정")');
+  await shell.waitForSelector('#tunnel-warning:has-text("터널을 다시 시작")');
+  await quit(app);
+  app.reusing = true;
+
+  const {shell: reopened} = await launch(t, data, offline);
+  await reopened.waitForSelector('#hosts .tunnel-warning:has-text("before pairing")');
+  await reopened.click('#hosts button:text-is("Connect")');
+  await reopened.waitForSelector('#report:has-text("Confirm the address")');
+  await reopened.waitForSelector("#retry");
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).last, profile.id);
+  await reopened.evaluate(() => {
+    window.retryOpens = 0;
+    window.operator.subscribe((name, data) => {
+      if (name === "connect:state" && data.open) window.retryOpens++;
+    });
+  });
+  await reopened.click("#retry");
+  await reopened.waitForFunction(() => window.retryOpens === 1 && !document.getElementById("retry").hidden);
+  await reopened.click('#hosts button:text-is("Edit")');
+  assert.equal(await reopened.inputValue("#url"), url);
+  await reopened.fill("#url", "https://console.example.net");
+  assert.ok(await reopened.isHidden("#tunnel-warning"));
+  await reopened.click("#save");
+  await reopened.waitForSelector('#hosts .card-origin:text-is("https://console.example.net")');
+  assert.ok(await reopened.isHidden("#hosts .tunnel-warning"));
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).profiles, [{...profile, url: "https://console.example.net"}]);
+  await reopened.click('#hosts button:text-is("Delete")');
+  await reopened.click('#hosts button:text-is("Confirm delete")');
+  await reopened.waitForSelector("#empty");
+  assert.ok(await reopened.isHidden("#retry"));
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), {schema: 1, last: null, profiles: []});
+});
+
+test("T-E8/12 profile privacy, fresh pairing and 0d1121b observed STOP", async t => {
   const {url, code} = await legacy(t);
   const {app, shell, view, data} = await launch(t);
   await shell.fill("#nickname", "Bench");
-  await shell.fill("#url", "https://test.trycloudflare.com");
-  await shell.click("#save");
-  await shell.waitForSelector('#error:has-text("Temporary tunnel addresses are not saved.")');
   await shell.fill("#url", url);
   await shell.click("#save");
   await shell.click("#hosts button:first-of-type");
@@ -464,7 +537,7 @@ test("T-E8/12 temporary URLs, profile privacy, fresh pairing and 0d1121b observe
   await shell.click("#stop");
   await shell.waitForSelector('#report:has-text("observed, not acknowledged"):has-text("Engine stopped")');
   const raw = fs.readFileSync(path.join(data, "profiles.json"), "utf8");
-  assert.ok(!raw.includes(code) && !raw.includes("oradjs") && !raw.includes("trycloudflare"));
+  assert.ok(!raw.includes(code) && !raw.includes("oradjs"));
   await quit(app);
   app.reusing = true;
   const second = await launch(t, data);

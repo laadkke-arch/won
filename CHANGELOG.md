@@ -2,6 +2,12 @@
 
 Milestones describe the remote console's capabilities. See [verification](VERIFICATION.md) for test commands and platform-specific evidence.
 
+## Unreleased — saved capture hosts
+
+- The [operator app](desktop/README.md#save-and-connect-to-a-capture-host) now saves temporary HTTPS tunnel addresses with the usual preferences. Korean and English warnings explain that an address may stop working after a tunnel restart. Confirm it with the operator, use **Edit** if it changed, then choose **Connect**.
+- Failed temporary tunnel loads return to the saved card for manual reconnection. **Open once without saving** remains available. Each fresh connection still requires pairing on the host page. Profiles keep the existing format and exclude codes and cookies.
+- Fixed a timing issue that could label a saved host as a one-time connection when the window opened.
+
 ## Unreleased — background session continuity
 
 - Web console focus loss, window switching and brief minimization release manual input and pointer capture but no longer send `release_all` when no manual input is active, so an active host session keeps its controller slot and runs. Explicit Stop/Emergency, page close, disconnect and connection loss still interrupt.

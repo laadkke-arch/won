@@ -35,7 +35,8 @@ const video = {ready: ["Live", "실시간"], waiting: ["Waiting", "대기 중"],
 const sessions = {starting: "시작 중", running: "실행 중", paused: "일시정지됨", stopping: "정지 중", fault: "오류"};
 const releases = {sent: "해제 전송 완료", pending: "해제 확인 중", failed: "해제 실패", unknown: "해제 상태 불명"};
 const demo = {};
-let editing, last, selected, connected = false, compact, fullscreen, running;
+let editing, last, selected, savedCard, connected = false, compact, fullscreen, running;
+let transportChosen = false;
 let warning = "", report = "", locked = false;
 let lastError = ["", ""];
 
@@ -54,8 +55,19 @@ function error(en = "", ko = "") {
 }
 function run(action) {
   error();
+  clearSaved();
   return action().catch(() => error("Request unavailable. Check the host address and profile settings.",
     "요청을 처리할 수 없습니다. 호스트 주소와 프로필 설정을 확인하세요."));
+}
+function clearSaved() {
+  if (savedCard) savedCard.saved.hidden = true;
+  savedCard = null;
+}
+function addressHint(url) {
+  const temporary = api.temporary(url);
+  get("origin-hint").hidden = temporary;
+  get("tunnel-warning").hidden = !temporary;
+  if (!editing && !transportChosen) get("transport").value = temporary ? "other" : "tailscale";
 }
 function identify() {
   // On a shell reload, wait for both the profile list and the demo status.
@@ -71,8 +83,11 @@ function openHost(profile, action) {
   if (connected || selected) return;
   return run(async () => {
     selected = profile;
-    try { await action(); }
-    finally { if (!connected) selected = null; }
+    // The request can resolve before connect:state arrives. Keep the
+    // selected host until disconnect unless creating the view failed.
+    let opened = false;
+    try { opened = await action(); }
+    finally { if (!opened && selected === profile) selected = null; }
   });
 }
 function connect(profile) {
@@ -102,13 +117,19 @@ function createCard(id) {
   const [open, edit, remove] = row.querySelectorAll("button");
   const card = {row, open, remove, translate: copySlots(row), probe: row.querySelector(".probe"), name: row.querySelector(".card-name"),
     origin: row.querySelector(".card-origin"), transport: row.querySelector(".transport"),
+    warning: row.querySelector(".tunnel-warning"), saved: row.querySelector(".saved"),
     last: row.querySelector(".last"), defaults: row.querySelector(".card-defaults")};
+  card.name.id = "host-name-" + id;
+  card.warning.id = "host-warning-" + id;
   open.onclick = () => connect(card.profile);
   edit.onclick = () => {
+    clearSaved();
+    error();
     editing = id;
     text("heading", tr("Edit host", "호스트 수정"));
     for (const field of fields) get(field).value = card.profile[field];
     for (const field of ["hud", "sound"]) get(field).checked = card.profile[field];
+    addressHint(card.profile.url);
     get("url").focus();
   };
   remove.onclick = () => {
@@ -157,6 +178,8 @@ function show(data) {
     if (card.profile?.url !== p.url) {
       clearTimeout(card.retry);
       card.request = card.retry = null;
+      card.warning.hidden = !api.temporary(p.url);
+      card.open.setAttribute("aria-describedby", card.warning.hidden ? card.name.id : card.name.id + " " + card.warning.id);
       badge(card, "checking");
     }
     card.profile = p;
@@ -174,7 +197,19 @@ function show(data) {
   identify();
 }
 const refresh = () => api.list().then(show).catch(() => error("Could not load saved hosts.", "저장된 호스트를 불러오지 못했습니다."));
-form.onreset = () => { editing = undefined; text("heading", tr("Add a host", "호스트 추가")); };
+form.oninput = event => {
+  clearSaved();
+  if (event.target === get("url")) addressHint(event.target.value);
+  if (event.target === get("transport")) transportChosen = true;
+};
+form.onreset = () => {
+  editing = undefined;
+  transportChosen = false;
+  clearSaved();
+  error();
+  addressHint("");
+  text("heading", tr("Add a host", "호스트 추가"));
+};
 form.onsubmit = event => {
   event.preventDefault();
   run(async () => {
@@ -183,16 +218,21 @@ form.onsubmit = event => {
     data.hud = get("hud").checked;
     data.sound = get("sound").checked;
     const result = await api.save(data);
-    if (result.temporary) return error("Temporary tunnel addresses are not saved.", "임시 터널 주소는 저장할 수 없습니다.");
     show(result);
     form.reset();
+    // The store appends the saved profile on both create and edit.
+    savedCard = cards.get(result.profiles.at(-1).id);
+    savedCard.saved.hidden = false;
+    savedCard.open.focus({preventScroll: true});
+    savedCard.row.scrollIntoView({block: "nearest"});
   });
 };
 get("once").onclick = () => {
   const url = get("url").value;
   openHost({url}, async () => {
-    await api.open({url});
+    const opened = await api.open({url});
     form.reset();
+    return opened;
   });
 };
 get("stop").onclick = api.stop;
@@ -202,7 +242,7 @@ get("compact").onclick = () => run(() => api.window({compact: !compact}));
 get("full").onclick = () => run(() => api.window({fullscreen: !fullscreen}));
 get("demo").onclick = () => running ? run(api.endDemo) : openHost(demo, api.demo);
 get("retry").onclick = () => {
-  if (running) openHost(demo, async () => { await api.endDemo(); await api.demo(); });
+  if (running) openHost(demo, async () => { await api.endDemo(); return api.demo(); });
   else if (cards.has(last)) connect(cards.get(last).profile);
 };
 

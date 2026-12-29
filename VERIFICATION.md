@@ -21,7 +21,7 @@ node --test "desktop/tests/*.test.cjs"
 python -B -m server --help
 ```
 
-Expect 40 passing web Node tests, 17 passing desktop unit/security lint tests, a clean offline start and stop, successful help output and no dependency conflicts. Investigate unexpected skips. The workflow uses read-only repository access and needs no private settings or devices. Chromium, the Electron end-to-end suite and the interactive demo are separate because they need additional runtime setup or operator interaction.
+Expect 41 passing web Node tests, 18 passing desktop unit/security lint tests, a clean offline start and stop, successful help output and no dependency conflicts. Investigate unexpected skips. The workflow uses read-only repository access and needs no private settings or devices. Chromium, the Electron end-to-end suite and the interactive demo are separate because they need additional runtime setup or operator interaction.
 
 ## Server and local demo
 
@@ -99,6 +99,8 @@ cd ..
 
 The standalone security lint is also included in `npm.cmd test`. The E2E command runs all three files with `node --test --test-concurrency=1 "tests/e2e/*.spec.cjs"` to avoid sharing the host lock and shortcut concurrently. The language tests set `WON_OPERATOR_TEST=1` and `WON_TEST_LOCALE=ko` for Korean. Other Node test launches default to English. Normal launches follow Electron’s locale.
 
+For a focused host registration check, run `node --test --test-name-pattern "T-E8 save" tests/e2e/operator.spec.cjs` from `desktop/`. This fixture disables proxy routing and DNS resolution in the test app. It exercises Open once, remote HTTP rejection, a temporary HTTPS save, Korean and English warnings, restart, failed connection and manual retry, editing to a stable HTTPS origin and confirmed deletion. The companion loopback test checks that pairing codes and cookies stay out of the profile and a fresh view prompts for pairing again.
+
 The real Electron suite includes a 60-second demo, controller and viewer roles, a simulated lock, paired and legacy STOP feedback, timeout and second-press fallback, stale status, navigation and permission denials, focus loss, compact mode, renderer recovery, one-dialog diagnostics and normal and abrupt parent shutdown. The test harness drops bridge replies or status in main to exercise missing messages. It simulates the shortcut callback and screen lock. It substitutes a save destination for the native dialog and verifies the actual JSON file.
 
 Compact-mode tests dispatch touch and wheel events before and after a page reload. They check page events, outbound commands and host state, then verify that STOP works and Restore permits input again. They also exercise an unexpected live-input status, open development tools and a simulated debugger attachment failure. A separate test closes the console page during STOP and checks for an unconfirmed release with no main-process exception. Physical touchscreen testing remains outstanding.
@@ -106,6 +108,10 @@ Compact-mode tests dispatch touch and wheel events before and after a page reloa
 For a manual pass, verify the global shortcut with the app in the background, tray behavior, native save dialog, lock and suspend on the target laptop. Check feedback after a failed release and have an independent stop path ready for any authorized physical test.
 
 ## Tested scope
+
+### Saved capture hosts on Windows 11 x64
+
+The local run passed **18 desktop unit and security checks, 41 web Node checks and 25 Electron checks** with no failures or skips. The temporary HTTPS fixture verified the warning in both languages, a saved profile across app restarts, manual reconnection and a change to a stable address. The saved host kept its name when the test delayed the connection status event. The loopback fixture required fresh pairing after restart. No live tunnel, hardware or deployment was used.
 
 ### Korean and English on Windows 11 x64
 
