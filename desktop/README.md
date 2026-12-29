@@ -17,11 +17,23 @@ The setup command installs the pinned Electron binary. There is no installer or 
 
 ## Open a console
 
+On first launch, ask the capture host operator for the access-controlled HTTPS address. Save a host, choose **Connect**, then enter the code from the operator on the console page. The app prompts for pairing on each fresh connection. Cards show the nickname, origin, transport label, probe result and display and screen-lock defaults. The last used profile is marked. **Edit** loads the form. Select **Delete** twice within four seconds to remove a profile.
+
+Choose **Private VPN (HTTPS)** for a new private route, **HTTPS tunnel, proxy or other** for a named route, **LAN HTTPS** for a local network, or **Local loopback** for a host on this computer. These labels keep the existing stored values and change no network settings.
+
 - **Local demo (fake devices)** starts this checkout's Python interpreter with synthetic capture, in-memory manual input and the fake session engine. It pairs the demo view once. Disconnect or quit to stop the child. If another host owns this checkout, stop it through its own supervisor first.
-- **Save host** stores a nickname, an HTTPS origin, a transport label, quality, viewport, pointer, HUD, alert and screen-lock preferences. HTTP is limited to loopback. Enter only the origin. The label changes no network settings. The list checks reachability without pairing or following redirects, at most once per saved profile every 30 seconds. A successful probe indicates an HTML response, not host identity.
+- **Save host** stores a nickname, an HTTPS origin, a transport label, quality, viewport, pointer, HUD, alert and screen-lock preferences. HTTP is limited to loopback. Enter only the origin. The app checks reachability without pairing or following redirects. **Reachable** means the address returned HTML. Confirm its identity separately with the operator.
 - **Open once without saving** opens a temporary connection without automatic app reloads. Temporary tunnel addresses cannot be saved. Confirm the current address separately with the capture host operator. Never reuse a temporary address later.
 - Pair in the host page. Verify the role, all three modes and live motion. Only a controller can send input. Reopening the view creates a fresh memory partition and requires pairing. On a connection failure the page retries its socket. For a saved host, the app can reload after a failed load, renderer failure or prolonged loss of contact. A fresh console starts paused and never replays a session command or input.
 - On enhanced hosts the profile applies display settings. A saved alert preference starts audio only after an operator click on the console. A **Page adapter** label identifies an older M3 page without the bridge. Status comes from the page and authenticated state requests. Display preferences and diagnostics are unavailable there.
+
+## Connection status
+
+The strip shows connection, video and control separately, with the selected host and STOP. The console below has its own session actions and manual controls. **Disconnect** returns focus to the saved host’s Connect button. After an interrupted connection, **Reconnect** opens a fresh view. **Sign out** is on the console page. Disconnecting, reconnecting or signing out ends a running controller session.
+
+Each host card allows eight seconds for a response. After one missed probe the badge reads **No answer yet, retrying**. The app checks again after about five seconds. Two consecutive misses show **Unreachable**. A response or an address change resets this count. A certificate problem (`tls_error`) or unexpected response appears immediately. The list refreshes about every 30 seconds and keeps the last result visible during a check. An open connection’s health probe uses five seconds.
+
+Unchanged cards keep their nodes and focus. The main process sends new strip values only on change and resends them after a shell reload. With no console it checks once per second. Cursor polling only runs for an open fullscreen console. These optimizations leave control deadlines and status expiry unchanged.
 
 ## STOP and focus
 
@@ -29,7 +41,7 @@ Use **STOP** on the strip, the tray item or **Ctrl+Alt+Shift+Esc**. Check the st
 
 **Host release sent** means the host reported writing a neutral HID report. Wait separately for **Engine stopped**. A fault means the stop was unconfirmed. The legacy adapter clicks the page's own button and reports an observed state, without a command acknowledgement. No result proves physical neutral state.
 
-A missing confirmation after one second, a failed release, loss of the renderer during STOP, or a second press while waiting closes the console view. The socket closes and the host should interrupt on disconnect. Check the capture host and verify the source display independently before reconnecting. Keep a separate local stop path.
+On a distant link the round trip alone may consume the one-second STOP deadline. A missing confirmation after one second, a failed release, loss of the renderer during STOP, or a second press while waiting closes the console view. The socket closes and the host should interrupt on disconnect. Check the capture host and verify the source display independently before reconnecting. Keep a separate local stop path.
 
 During a controller session only status and STOP remain on the strip. Leaving the console, opening a menu or switching applications can trigger the page's blur release and end a running or paused session. Screen lock requests Pause by default when available. If that fails while still starting or running, the app requests emergency release. A profile can instead request STOP or disconnect. Suspend requests emergency release. Unlock and resume never resume control automatically.
 
@@ -54,6 +66,6 @@ npm.cmd run test:e2e
 npm.cmd audit
 ```
 
-The first command includes static security checks. The second opens real Electron windows and runs a 60-second demo exercise. It requires the Python environment, Git history containing `0d1121b`, a free checkout lock and a desktop session. It uses temporary app data, fake devices and loopback. The legacy fixture extracts only the original tracked server and web files. See [verification](../VERIFICATION.md) for results and remaining checks.
+The first command includes static security checks. The second runs both suites sequentially with `node --test --test-concurrency=1 "tests/e2e/*.spec.cjs"` so they can share the demo lock and shortcut. It opens real Electron windows and includes a 60-second demo exercise. It requires the Python environment, Git history containing `0d1121b`, a free checkout lock and a desktop session. It uses temporary app data, fake devices and loopback. The legacy fixture extracts only the original tracked server and web files. See [verification](../VERIFICATION.md) for results and remaining checks.
 
 Before distribution, decide licensing and notices, review packaging, disable run-as-Node, environment options and inspection arguments, enforce archive-only loading and integrity, and remove extra local-file privileges.

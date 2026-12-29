@@ -17,4 +17,17 @@ function monitor(now = () => performance.now()) {
     }
   };
 }
-module.exports = {monitor, validStatus};
+
+// Keep every field the strip reads, but ignore changing metrics and publish IDs.
+function statusKey({label, locked, shortcut, legacy, status: s}) {
+  return JSON.stringify([label, locked, shortcut, legacy, s?.link, s?.controller, s?.session?.state,
+    s?.session?.pending, s?.release_status, s?.input, s?.video, s?.alert]);
+}
+function changed(last, name, data) {
+  const key = name === "status:update" ? statusKey(data) : JSON.stringify(data);
+  if (last.get(name) === key) return false;
+  last.set(name, key);
+  return true;
+}
+const canReveal = (open, fullscreen) => open && fullscreen;
+module.exports = {monitor, validStatus, statusKey, changed, canReveal};

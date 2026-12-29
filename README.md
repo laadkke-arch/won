@@ -4,23 +4,33 @@ An authorized remote console. A capture host serves a view of a source display, 
 
 Use the [deployment runbook](docs/DEPLOYMENT.md) for a Linux capture host, the [handoff contract](docs/CAPTURE_HOST_HANDOFF.md) and [adapter guide](docs/HOST_INTEGRATION.md) for local integration, and the [changelog](CHANGELOG.md) for release history.
 
-**Verified with fakes.** Of 84 server tests, Windows passed 80 and skipped four. Linux passed 83 and skipped one. Both passed all 14 Node tests and the offline example. Linux also passed 11 backend and 11 fixture Chromium checks using an external runtime. See [verification](VERIFICATION.md) for the scope and expected skips. Physical delivery, a real session engine, private routing and macOS remain unverified.
+**Verified with fakes.** See [verification](VERIFICATION.md) for the automated Windows runs, browser performance measurements and expected skips. Physical delivery, a real session engine and live remote routing still require separate checks.
 
 ## Open the console as an operator
 
 Use a modern desktop browser or the optional [operator app](desktop/README.md), the current HTTPS address from the capture host operator and a pairing code. If the browser runs on the capture host, you can use the local HTTP address. Loopback addresses always refer to the machine running the browser.
 
 1. Open the address and enter the code in the form. Keep the code out of URLs, command history and recordings.
-2. Check **Connected**, your role, the moving image and the capture, manual HID and engine modes. **Manual physical** allows real manual input even with a fake engine. Verify any **local** mode with the capture host operator. The first eligible authenticated handshake gets control. Other connections can watch.
-3. For manual control, choose **Absolute** or **Relative**, then **Enable input** or **Lock pointer**. Wait for **Input live**. The host requires fresh capture and progress on your own stream. Video loss disarms input and requests release while keeping your slot. Verify motion and enable again after recovery. For session control, leave input paused and choose **Start**.
-4. **STOP** or **Esc** requests an interrupt and release of keys and buttons. Check **Last host release sent** and the session state separately. The host cannot confirm physical delivery. If video freezes or release is uncertain, ask the capture host operator to isolate the bridge.
-5. **Connection → Disconnect** gives up control. A viewer can then select **Reconnect**. **Sign out** ends the browser session.
+2. Check the three indicators above the picture. **Connected** describes the link, **Live** describes the video, and **Controller** or **Read-only** tells you who can act. Verify motion yourself. The first eligible connection gets control.
+3. Open **Details** to verify the capture, manual input and engine modes. **Manual physical** allows real input even with a fake engine. Check any **local** mode with the host operator.
+4. To run the host’s configured session, leave input paused and use **Start** above the video. The line beside it explains what is ready or what to check. Watch the session state change to **Running**.
+5. For manual control, wait for idle or stopped and confirmed release. Below the video choose **Absolute** or **Relative**, then **Enable input** or **Lock pointer**. Wait for **Input live**. After video loss, verify motion before enabling again.
+6. **STOP** or **Esc** interrupts a running session and requests release of keys and buttons. Check **Last host release sent** and the session state separately. The host cannot confirm physical delivery. If video freezes or release is uncertain, ask the capture host operator to isolate the input device.
+7. In **Connection**, **Reconnect** starts a fresh connection, **Disconnect** gives up control and keeps pairing, and **Sign out** ends pairing for this browser. All three stop a running controller session. A viewer can choose **Reconnect for control** when the controller leaves.
 
 See [browser controls](web/README.md) and [security and safety limits](SECURITY.md). The source display seat requires no additional software.
 
 **Pair only operators trusted to control the source display seat.** The code is reusable until rotation or restart. The eight-hour expiry applies to the browser session. Any paired viewer can reconnect and claim the next free controller slot. Rotate the code when access changes.
 
+### Connecting from another network
+
+Use the host operator’s access-controlled HTTPS address with WebSocket support. Review the [deployment steps](docs/DEPLOYMENT.md) and [security limits](SECURITY.md) before connecting. Start with Medium, then try Low or Saver if motion lags. Sharp favors text over frame rate. Details shows link variation and stream speed. Host frame age excludes network delay.
+
+Leaving the window or hiding the tab releases input and stops a running session. A browser can also slow its timers enough to lose control. Reconnection always starts with input paused. For supervised use, the [operator app](desktop/README.md) keeps its timing active and waits one second for STOP confirmation. If that expires it closes the view and reports the unconfirmed release.
+
 ### Operator tools
+
+While input is paused, use **F** for fullscreen, **D** for Details, **H** for the HUD, **V** for viewport, **Q** for quality and **C** for Focus. Focus keeps both stop controls and the three indicators in view. H and V need an enhanced host. Q is inactive while the session starts, runs or stops. After input pauses, allow one quiet second before using a shortcut.
 
 The browser needs no installation. On an enhanced capture host, the display toolbar adds Fit, 1:1 and Fill, a telemetry HUD, optional alert tones and a redacted JSON export. Special keys require **Input live**. **Paste text…** pauses ordinary forwarding so you can review up to 1024 ASCII characters. Verify live motion and the keyboard layout before choosing **Enable and type on source display**. The host checks video before every key event. Esc or STOP cancels typing. Input pauses when typing ends.
 
@@ -37,7 +47,7 @@ Choose **Local demo (fake devices)** with the standalone server stopped. The app
 
 ## Control a session
 
-The session panel shows the current state, sequence number, command result and latest fault. **Start** requires fresh capture and a working HID sink. It clears manual input before starting. **Pause** keeps the session and its input reservation. **Resume** continues it.
+The action bar shows session state, the last host release, command feedback and faults. Details shows the state sequence. **Pause** keeps the session and its input reservation. **Resume** continues it. Start and Resume require controller ownership, live video and a confirmed release on reporting hosts. The host makes the final decision.
 
 To switch to manual input, use the control for the current state.
 
@@ -82,7 +92,7 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m server start --fake-capture --fake-hid
 ```
 
-Keep the foreground terminal open. Visit the displayed URL, normally `http://127.0.0.1:8788`, in a browser on the same computer. Pair using the code in that terminal. Check the moving synthetic counter, try Start, Pause, Resume and Stop, then enable input and try the held-key and button indicators. Open another tab to see the read-only role. Ctrl+C stops the service. Use `--port 0` to find a free port or `--help` for options.
+Keep the foreground terminal open. Visit the displayed URL, normally `http://127.0.0.1:8788`, in a browser on the same computer. Pair using the code in that terminal. Check the moving synthetic counter, try Start, Pause, Resume and Stop, then enable input and check held keys and buttons in Details. Open another tab to see the read-only role. Ctrl+C stops the service. Use `--port 0` to find a free port or `--help` for options.
 
 The service generates a fresh code at startup. It prints the connection details only to an interactive terminal and writes them to `run/connection.txt` in the checkout. Keep this file private. A clean shutdown removes it. After a crash, verify the process has stopped before removing stale connection details.
 

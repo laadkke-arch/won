@@ -1,4 +1,4 @@
-# Remote adjust in a browser
+# Remote console in a browser
 
 Use a trusted computer with a current desktop browser, JavaScript, first-party cookies, WebSockets and MJPEG support. A physical keyboard and mouse are recommended. Relative mode needs Pointer Lock. Fullscreen needs browser permission. The layout also fits a narrow display. No workstation installation is needed.
 
@@ -10,9 +10,19 @@ Use a trusted computer with a current desktop browser, JavaScript, first-party c
 4. As controller, use **STOP** or press **Esc** to request release of held keys and buttons. The pointer unlocks and this tab pauses. **Last host release sent** records a completed host write. Wait for **Stopped** if a session was active. A pending, failed or unknown release requires checking the host before resuming. Verify the source display and link independently.
 5. Open **Connection** to **Disconnect** and give up the controller slot, or **Sign out** to end the browser session. Disconnect keeps the browser paired. Signing out clears the view in other tabs on this origin in browsers supporting BroadcastChannel. At the end of a session, sign out and ask the capture host operator to stop the service.
 
+## Reading the console
+
+The header separates **Connection** (including round trip), **Video** and **Control**. Live means a frame has decoded, capture timing is fresh and the host reports progress when supported. Verify motion on the display. Waiting allows time for a new stream’s first confirmation. Stale or stalled video is dimmed. An offline action bar keeps its space after a session host disconnects.
+
+The action bar sits above the video. Start and Resume share one position. Pause, takeover, Stop and Emergency release each have their own space so a second click on Pause cannot end a session. The readiness check includes the reported engine mode. Only the host can decide whether it can start. Below the picture, manual input has its own state, pointer selection and enable button.
+
+**Details** opens next to the stage or below it on a narrow screen. It shows rates, host frame age, resolution, stream progress, local and host counts, the state sequence, modes and a suggested next step. On enhanced hosts the six newest changes come from the same fixed vocabulary as the redacted diagnostic export. **Focus** hides the dock and Details while keeping status and both stop paths. A fault, stale stream, rejected command or connection change restores the full view.
+
+While manual input is paused, use **F** for fullscreen, **D** for Details, **H** for HUD, **V** to cycle viewports, **Q** to cycle quality and **C** for Focus. D leaves Focus. H and V require the optional tools. Q ignores rapid repeats and stays off while a session starts, runs or stops. Use the quality list for a deliberate change. Shortcuts ignore modified keys, text fields, dialogs and pending releases. After input pauses, leave one second without typing before using them.
+
 ## Controls
 
-The **Session** panel shows the latest host state and its sequence number. A read-only tab sees updates but cannot send commands. Start with manual input paused and fresh video. The bundled CLI always uses a fake engine that produces no input. A separate trusted capture host application can supply a local engine. The source display seat needs no software.
+The **Session** bar shows the latest host state and release result separately. A read-only tab sees updates but cannot send commands. Start with manual input paused and fresh video. The bundled CLI always uses a fake engine that produces no input. A separate trusted capture host application can supply a local engine. The source display seat needs no software.
 
 Check the three modes separately. **Manual physical** means browser input reaches the configured bridge even if the engine is fake. **Local** means a host-supplied component. Ask the capture host operator what it controls before enabling input.
 
@@ -46,14 +56,37 @@ The browser loads the extra scripts only when the capture host advertises a feat
 - **Paste text…** pauses ordinary forwarding. Paste into the empty dialog with the usual keyboard shortcut. Review the count, lines and estimated duration. Verify live motion before selecting **Enable and type on source display**. This requests a fresh host grant for typing only. Ordinary forwarding stays off and the page requests release when typing ends. Only printable ASCII, tabs and line breaks are supported, up to 1024 characters after newline normalization. The helper assumes a US keyboard and Caps Lock off. Tab moves focus and Enter may submit a form. Never paste sensitive text.
 - Typing uses key codes in groups of at most 32 characters, with one group in flight. Cancel, Esc or STOP interrupts typing. A lost connection, blur, hidden page, session start or stale video also stops it. Check the source display for partial input before retrying yourself. The page never automatically retries or resumes a group.
 - **Fit** shows the entire frame. **1:1** avoids enlargement. **Fill** crops equally on opposite sides, so absolute pointer input cannot reach cropped margins. Changing the viewport pauses live input.
-- **HUD** shows host counts, role, session, the last release status, modes and live timing. The footer counts local input. The independent fault, offline and stale-video indicators have optional sound. Enable sound by clicking **Alert sound**. A new alert plays two short tones.
+- **HUD** shows host counts, role, session, the last release status, modes and live timing. Details counts local input. The independent fault, offline and stale-video indicators have optional sound. Enable sound by clicking **Alert sound**. A new alert plays two short tones.
 - **Save diagnostics** downloads a redacted JSON snapshot with metrics and up to 50 state transitions. It omits addresses, credentials, input content and frames. Inside the [operator app](../desktop/README.md), use **Diagnostics** on the strip.
+
+## Operating over a distant link
+
+The round-trip indicator changes level after two consecutive samples in the same range (below 150 ms, 150 to under 400 ms, or at least 400 ms). The link hint uses the variation across up to ten samples and the host’s control deadline. A steady connection can still feel slow. When the host sends fewer than 70% of the expected frames for three consecutive reports, Details suggests Low or Saver. The console never changes quality by itself.
+
+**Reconnect** replaces the connection. **Disconnect** keeps pairing. **Sign out** ends pairing across this browser. Each stops a running controller session. Leaving the window or hiding the tab already requests a stop and release. Background timer throttling may also break the heartbeat deadline. In headless Chromium the first tab remained visible with a controller two seconds after another page came forward. A simulated hidden event released input. Use the [operator app](../desktop/README.md) for supervised sessions. After a link interruption, check motion and enable input again explicitly.
 
 ## Troubleshooting
 
 - **Pairing failed** — verify the current host address and code. After a rate limit, wait before retrying. If pairing loops, check first-party cookies and JavaScript.
-- **Read-only** — STOP and session commands are unavailable to viewers. Disconnect or close the controlling tab, then select **Reconnect** to request the slot.
+- **Read-only** — STOP and session commands are unavailable to viewers. Disconnect or close the controlling tab, then select **Reconnect for control** to request the slot. If release failed, check the source display and have the host operator inspect and restart the capture host.
 - **No video or stale capture** — STOP and Esc still work without video. The host disarms on lost capture or stalled writes to this tab's stream, even if another viewer still receives video. The browser requires an initial decode and fresh timing updates. Verify motion after recovery and enable input again. If the image freezes despite normal readings, stop input and reconnect.
 - **Reconnecting** — the browser retries with delays from half a second up to 15 seconds. Check connectivity and whether the host was restarted. Use **Pair again** if the session ended.
 - **Pointer lock declined** — check browser permissions or switch to Absolute. If the browser keeps a shortcut, release and check the local and source windows before continuing.
 - **Sign-out unconfirmed** — disconnect, clear this site's cookies and site data, close the tabs and contact the capture host operator before leaving the workstation.
+
+## Interface contract
+
+The version 1 handshake, commands and session object are unchanged. On controller state messages, `view_ready: false` blocks Start and Resume even during pause. Absence means unknown. The host’s manual grant remains independent. See the [protocol](../docs/PROTOCOL.md) and [review decisions](../docs/UI_POLISH_REVIEW.md).
+
+| Area | Stable selectors |
+| --- | --- |
+| Header | `#link`, `#rtt`, `#role`, `#full`, `#help`, `#stop` |
+| Session and errors | `#session-panel`, `#session-state`, `#session-note`, `#session-error`, `#release-state`, six buttons in `.session-controls`, `#error` |
+| Stage | `#surface`, `#screen`, `#placeholder`, `#hud`, `#alert-chip` |
+| Dock | `#input-state`, `#abs`, `#rel`, `#arm`, `#retry`, `#notice`, `#quality`, `#extras` and its controls |
+| Details | `#capture`, `#stream`, `#age`, `#keys`, `#buttons`, `#session-seq`, `#host-modes` |
+| Pairing and dialogs | `#pair`, `#code`, `#pair-error`, `#guide`, `#close`, `#disconnect`, `#logout`, `#logout-error`, `#paste` and its controls |
+
+Each cached property has one write path. `controls()` derives labels and reasons from a common model. Counts and subscriber notifications remain synchronous. Pure helpers decide presentation, and optional browser APIs are feature-tested. Preferences live only for the page lifetime. The stream image and optional modules own their own nodes. Legacy counters update with Details closed. Other detail fields and the timeline paint on demand. The HUD reuses its text nodes. Status announcements change only with their text, timing values stay outside live regions, and disabled controls expose reasons. The stage has no interactive overlays. Reduced motion is respected.
+
+Pointer motion reuses the image rectangle for at most 250 ms, invalidated on geometry, mode or stream changes and on enable. Button and wheel events read fresh coordinates. An unchanged absolute position is skipped only with no movement pending. Above 2048 buffered bytes only the newest absolute point waits. Buttons and wheel steps flush immediately, relative deltas accumulate, and release discards pending motion.
