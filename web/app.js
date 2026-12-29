@@ -1675,11 +1675,20 @@ function workstation() {
     if (canSend()) send({type: "wheel", delta});
   }, {passive: false});
 
-  // A controller can stay connected while paused, but only a deliberate
-  // gesture may re-enable input after any loss of focus or connectivity.
-  window.addEventListener("blur", () => release(true));
+  // Focus loss must release manual input and pointer capture. An active host
+  // session (automatic run) continues and keeps its controller slot; only an
+  // explicit Stop/Emergency, page unload or connection loss interrupts it.
+  function releaseOnFocusLoss() {
+    if (active || locking || enableTimer || sequencing || typingGrant) {
+      release();
+    } else {
+      clearInput();
+      controls();
+    }
+  }
+  window.addEventListener("blur", releaseOnFocusLoss);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) release(true);
+    if (document.hidden) releaseOnFocusLoss();
   });
   window.addEventListener("pagehide", disconnect);
   window.addEventListener("pageshow", event => {

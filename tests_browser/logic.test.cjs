@@ -102,7 +102,7 @@ async function consolePage(controller = true) {
     if (!elements.has(id)) elements.set(id, element());
     return elements.get(id);
   }
-  const document = {...element(), getElementById: el};
+  const document = {...element(), hidden: false, getElementById: el};
   const window = element(), sent = [], timers = new Set();
   const session = {state: "idle", seq: 0, pending: null};
   let socket;
@@ -130,7 +130,7 @@ async function consolePage(controller = true) {
   el("screen").onload();
   const key = () => window.fire("keydown", {code: "KeyA", target: el("surface")});
   const ack = () => receive({type: "manual_ack", ok: true, manual: {ready: true, armed: true}});
-  return {el, window, sent, timers, receive, state, key, ack};
+  return {el, window, document, sent, timers, receive, state, key, ack};
 }
 
 test("manual input needs fresh timing, a controller stream and a host acknowledgement", async () => {
@@ -207,6 +207,28 @@ test("a viewer cannot arm from the controller's healthy status", async () => {
   assert.doesNotMatch(el("screen").src, /view=/);
   el("arm").fire("click");
   assert.deepEqual(sent.map(m => m.type), ["hello"]);
+});
+
+test("focus loss releases manual input but keeps a running host session alive", async () => {
+  const {el, window, document, sent, receive, state, ack} = await consolePage();
+  state();
+  el("arm").fire("click");
+  ack();
+  window.fire("blur");
+  assert.equal(sent.at(-1).type, "release_all");
+  receive({type: "released", reason: "manual"});
+  state({session: {state: "running", seq: 1, pending: null},
+    manual: {ready: false, armed: false, blocked_reason: "session_active"}});
+  const before = sent.length;
+  window.fire("blur");
+  document.hidden = true;
+  document.fire("visibilitychange");
+  assert.equal(sent.length, before);
+  assert.equal(el("session-state").textContent, "Running");
+  document.hidden = false;
+  el("session-emergency").fire("click");
+  assert.equal(sent.at(-1).type, "session");
+  assert.equal(sent.at(-1).command, "emergency_release");
 });
 
 test("a rejected enable stays paused without interrupting an active session", async () => {
