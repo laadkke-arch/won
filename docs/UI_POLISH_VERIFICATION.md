@@ -1,50 +1,30 @@
 # Final verification of the operator UI polish
 
-## Korean Language Layer (`4132d0e`) Verification
+## Korean language layer and display fixes
 
-**Verified** — `3cdf444..4132d0e`, in the browser and in the desktop app, on Korean Windows 11 with the fake host over loopback.
+**Verdict** — `APPROVE_FOR_PUSH_AND_PR`
 
-**Verdict** — `FIX_BEFORE_PUSH`, for two small Korean display defects (K-1 and K-2). The safety wording, language switching, layout, automatic detection and all existing behavior are correct. The fixes below change 4 dictionary lines and 4 font lines, plus 3 optional wording lines. They were tried in a scratch copy, and no repository code or test was changed.
+The original review covered `3cdf444..4132d0e` on Korean Windows 11 with a fake host over loopback. All three findings recorded in `de3ec9b` are resolved. The patch changes seven Korean labels and four font declarations. All 27 original test files and the three language test files are unchanged.
 
-### K-1 Blocking: two video messages say the wrong thing in Korean [run]
+### K-1 resolved — video, manual input and release status
 
-| Where | English | Korean now | Problem |
-| --- | --- | --- | --- |
-| Over the frozen picture | The video stream has stalled. | 영상 연결 없음 | Says there is no video connection. The dock says at the same time that the host stopped sending video |
-| Video pill while disconnected | No video | 오프라인 | Means "offline", so the top bar shows 오프라인 twice and never says that there is no video |
+In `web/app.js`, a disconnected video pill now reads **영상 없음** while the session reads **오프라인**. A stalled stream shows **영상 전송이 멈췄습니다.** over the picture. **세션 중 사용 불가** explains why manual input is unavailable during a session. **해제 확인됨** marks the completed release check.
 
-Two more labels lose part of their meaning and are worth changing in the same edit. `Unavailable during session` reads 수동 입력 꺼짐 ("manual input off") and drops the reason. `Release confirmed` reads 해제 확인, which can also be read as "check the release".
+### K-2 resolved — Korean and Latin fonts
 
-**Fix**, in `web/app.js`:
+All four monospace declarations in `web/style.css` and `desktop/ui/shell.css` use `ui-monospace, Consolas, "Malgun Gothic", monospace`. A Chromium font check on Windows with the Korean locale and mixed Korean and Latin sample text confirmed Malgun Gothic and Consolas for the HUD, key buttons, keyboard hints and desktop host addresses. P-2 confirmed the shared design tokens still match.
 
-```js
-"No video": "영상 없음",
-"Unavailable during session": "세션 중 사용 불가",
-"The video stream has stalled.": "영상 전송이 멈췄습니다.",
-"Release confirmed": "해제 확인됨",
-```
+### K-3 resolved — desktop wording
 
-### K-2 Blocking: Korean mode switches to an old bitmap font [run]
+The certificate badge reads **인증서 오류**. The internal `tls_error` value stays unchanged. **화면 지연** identifies stale video in both interfaces, leaving **화면 멈춤** for a stalled stream. The STOP detail directs the operator to check the **원격 화면** for actual release.
 
-With `lang="ko"`, Chromium on Windows resolves `monospace` to a thin bitmap font. The HUD, the key buttons, the `Esc` and `Tab` hints and the host addresses in the desktop app become jagged and hard to read, including their Latin text. English is not affected.
+### Windows 11 rerun after K-1 through K-3
 
-**Fix.** Name the fonts before `monospace` in `web/style.css` lines 16, 167 and 214, and in `desktop/ui/shell.css` line 16:
+The final suite results were **250 passes, four expected skips and zero failures**. Server discovery passed 116 of 120, with three Linux launcher checks and one optional HID check skipped. Web Node passed 40, the six Chromium runners passed 53, desktop Node passed 17 including security lint, and the sequential Electron suite passed 24. `npm audit` found zero vulnerabilities.
 
-```css
-ui-monospace, Consolas, "Malgun Gothic", monospace
-```
+The first server run reproduced the previously reported Windows cleanup error in `test_proxy_lifeline.Lifeline.test_no_flag`. Windows still held `console.lock` when the temporary directory was removed. The second full run passed without any code or test changes. The intermittent cleanup issue remains open.
 
-### K-3 Minor: wording in the desktop app
-
-- `desktop/ui/shell.js:29`: the certificate badge shows an internal token, 인증서 오류(tls_error). Use 인증서 오류.
-- `desktop/ui/shell.js:34`: stale video is 화면 멈춤 here but 화면 지연 in the console, where 화면 멈춤 means stalled. Use 화면 지연.
-- `desktop/src/stop.js:31`: the STOP detail says 원본 화면, while the console says 원격 화면 for the same screen. Use 원격 화면.
-
-### Result with the fixes
-
-In the scratch copy with K-1 to K-3 applied, the web Node (40), Chromium (53) and desktop Node (17) checks passed. The console at 1280×800, 1024×640 and 390×844 and the host screens of the desktop app had no overflow or overlap. No existing test contains the old strings. The Electron end-to-end suite was not run with the fixes, so run it once after applying them.
-
-### What was checked
+### Original review of `4132d0e`
 
 | Area | Result |
 | --- | --- |

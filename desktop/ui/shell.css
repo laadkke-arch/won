@@ -13,7 +13,7 @@
   --ctl: 36px;  --ctl-compact: 30px;  --ctl-touch: 44px;
   --gap: 8px;   --pad: clamp(10px, 1.2vw, 20px);
   --text: 14px/1.4 system-ui, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
-  --mono: 13px/1.4 ui-monospace, monospace;
+  --mono: 13px/1.4 ui-monospace, Consolas, "Malgun Gothic", monospace;
   --mint: var(--accent);            /* kept: existing rules reference it */
 }
 /* tokens:end */

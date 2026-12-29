@@ -28,7 +28,7 @@ function describe({outcome, session}, lang = "en") {
     ? observed ? "비상 정지 후 호스트 상태는 해제 전송 완료입니다. 명령 응답은 확인되지 않았습니다." : "호스트 해제 전송 완료"
     : observed ? "Host state after STOP: release sent (observed, not acknowledged)" : "Host release sent";
   return {outcome, title, session, detail: ko
-    ? "캡처 호스트가 입력 해제 신호를 보냈다고 보고했습니다. 실제로 모든 입력이 해제되었는지는 원본 화면에서 직접 확인하세요."
+    ? "캡처 호스트가 입력 해제 신호를 보냈다고 보고했습니다. 실제로 모든 입력이 해제되었는지는 원격 화면에서 직접 확인하세요."
     : detail};
 }
 function result(reply, elapsed, observed = false, lang = "en") {

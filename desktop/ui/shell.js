@@ -26,12 +26,12 @@ const translatePage = copySlots(document);
 const probeLabels = {
   checking: ["Checking…", "확인 중…"], reachable: ["Reachable", "연결 가능"],
   retrying: ["No answer yet, retrying", "응답 없음(재시도 중)"], unreachable: ["Unreachable", "연결 불가"],
-  tls_error: ["Certificate problem", "인증서 오류(tls_error)"], unexpected: ["Not a remote console", "원격 콘솔이 아닙니다"]
+  tls_error: ["Certificate problem", "인증서 오류"], unexpected: ["Not a remote console", "원격 콘솔이 아닙니다"]
 };
 const links = {connected: ["Connected", "연결됨"], connecting: ["Connecting", "연결 중"],
   reconnecting: ["Reconnecting", "재연결 중"], disconnected: ["Disconnected", "연결 끊김"],
   pairing_required: ["Pairing required", "페어링 필요"]};
-const video = {ready: ["Live", "실시간"], waiting: ["Waiting", "대기 중"], stale: ["Stale", "화면 멈춤"]};
+const video = {ready: ["Live", "실시간"], waiting: ["Waiting", "대기 중"], stale: ["Stale", "화면 지연"]};
 const sessions = {starting: "시작 중", running: "실행 중", paused: "일시정지됨", stopping: "정지 중", fault: "오류"};
 const releases = {sent: "해제 전송 완료", pending: "해제 확인 중", failed: "해제 실패", unknown: "해제 상태 불명"};
 const demo = {};

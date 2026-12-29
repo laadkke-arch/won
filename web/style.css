@@ -13,7 +13,7 @@
   --ctl: 36px;  --ctl-compact: 30px;  --ctl-touch: 44px;
   --gap: 8px;   --pad: clamp(10px, 1.2vw, 20px);
   --text: 14px/1.4 system-ui, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
-  --mono: 13px/1.4 ui-monospace, monospace;
+  --mono: 13px/1.4 ui-monospace, Consolas, "Malgun Gothic", monospace;
   --mint: var(--accent);            /* kept: existing rules reference it */
 }
 /* tokens:end */
@@ -164,7 +164,7 @@ header .pills { margin-right: auto }
 #surface.frozen #placeholder { align-self: end; margin-bottom: 10px; background: var(--page); color: var(--caution) }
 #hud, #alert-chip { position: absolute; top: 8px; padding: 7px 10px;
   background: color-mix(in srgb, var(--page) 88%, transparent); border-radius: var(--radius);
-  font: 12px/1.55 ui-monospace, monospace }
+  font: 12px/1.55 ui-monospace, Consolas, "Malgun Gothic", monospace }
 #hud { left: 8px; max-width: calc(100% - 16px); white-space: pre-wrap }
 #hud b { padding: 1px 4px; background: var(--edge-strong); border-radius: 3px; font-weight: 500 }
 #hud [data-release=sent] { color: var(--accent) }
@@ -211,7 +211,7 @@ header .pills { margin-right: auto }
 #extras { flex: 1 0 100%; gap: 6px; font-size: 13px }
 #extras button, #extras select { padding: 4px 8px }
 #combo-bar, #display-tools { gap: 5px }
-#combo-bar button { font: 12px ui-monospace, monospace }
+#combo-bar button { font: 12px ui-monospace, Consolas, "Malgun Gothic", monospace }
 #display-tools { margin-left: auto }
 #display-tools label { white-space: nowrap; margin-inline: 4px }
 #extras-status { flex: 1 1 0; color: var(--accent); font-variant-numeric: tabular-nums }
