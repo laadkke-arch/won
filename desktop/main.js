@@ -25,7 +25,8 @@ const korean = {
   pending: "해제 확인 중", unknown: "해제 상태 불명", [stop.viewer]: stop.koViewer,
   "Starting local demo…": "로컬 데모 시작 중…", "A local host is already running": "로컬 호스트가 이미 실행 중입니다.",
   "Demo unavailable": "데모를 시작할 수 없습니다.", "Could not save diagnostics.": "진단 정보를 저장하지 못했습니다.",
-  "Connection unavailable. Open the address again.": "연결할 수 없습니다. 주소를 다시 열어 주세요."
+  "Connection unavailable. Open the address again.": "연결할 수 없습니다. 주소를 다시 열어 주세요.",
+  "Tunnel unavailable. Confirm the address before reconnecting.": "터널에 연결할 수 없습니다. 주소를 확인한 뒤 다시 연결하세요."
 };
 const translate = text => lang === "ko" ? korean[text] ?? text : text;
 app.on("web-contents-created", (_event, wc) => {
@@ -269,6 +270,11 @@ function schedule(c, immediate = false) {
     dispose();
     return flash("Connection unavailable. Open the address again.");
   }
+  // A temporary name may be reassigned. Retry only in a fresh view after a user action.
+  if (profiles.temporary(c.profile.url)) {
+    dispose(true);
+    return flash("Tunnel unavailable. Confirm the address before reconnecting.");
+  }
   if (c.retry && !immediate) return;
   clearTimeout(c.retry);
   c.retry = setTimeout(() => load(c), delay(c.attempt++, immediate));
@@ -425,6 +431,7 @@ async function startDemo() {
     await active.stop();
   }
   render();
+  return !!current?.local;
 }
 function probeProfile(id) {
   const profile = saved.get(id);
@@ -448,17 +455,26 @@ function probeProfile(id) {
 function bind() {
   channels.register(ipcMain, (event, from) => from === "shell" ? security.sender(event, shell, "app://shell") :
     security.sender(event, wc(), current?.profile.url), {
-    // A reloaded shell must not label a temporary view with the last saved host.
+    // A reloaded shell must not label a one-time view with the last saved host.
     "profiles:list": () => current?.once || current?.local ? {...saved.list(), last: null} : saved.list(),
-    "profiles:save": input => profiles.temporary(input.url) ? {temporary: true} : saved.save(input),
-    "profiles:delete": id => { probes.delete(id); return saved.remove(id); },
+    "profiles:save": input => saved.save(input),
+    "profiles:delete": id => {
+      const data = saved.remove(id);
+      probes.delete(id);
+      if (lastProfile?.id === id) {
+        lastProfile = null;
+        render();
+      }
+      return data;
+    },
     "profiles:probe": probeProfile,
     "connect:open": input => {
       if (typeof input === "string") {
         const profile = saved.get(input);
         if (profile) saved.select(input);
         open(profile);
-      } else open(profiles.normalize({nickname: "One-time connection", url: input.url}, true), true);
+      } else open(profiles.normalize({nickname: "One-time connection", url: input.url}), true);
+      return true;
     },
     "connect:close": () => dispose(),
     "stop:press": press, "window:set": setWindow, "diag:export": saveDiagnostics,

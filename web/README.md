@@ -6,6 +6,8 @@ Pairing and the console open in Korean for a Korean browser locale and in Englis
 
 ## Connect and control
 
+Using the [operator app](../desktop/README.md#save-and-connect-to-a-capture-host)? You can save the address and preferences once, then choose **Connect** on the host card. Verify temporary addresses with the operator before each use. Enter the current pairing code here on the host page for each fresh app connection.
+
 1. Open the HTTPS address provided by the capture host operator, or the loopback URL for a local demo. Use the address on its own. Enter the current pairing code in the form and select **Pair and connect**. Do not put the code in a link or save it in a password manager.
 2. Check **Connected**, **Controller** and the moving source display. A **Read-only** tab can watch. The first connected controller keeps its place even while input is paused.
 3. Verify motion, choose a pointer mode and a quality preset. Select **Enable input** in absolute mode or **Lock pointer** in relative mode. Wait for the host to accept the request. The mint outline and **Input live** indicate that input is enabled. Keyboard users can tab to the paused display and press Enter.

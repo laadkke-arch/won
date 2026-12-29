@@ -109,7 +109,13 @@ article, #empty { padding: 18px; margin-bottom: 12px }
 .card-origin { display: block; font: var(--mono); color: var(--muted); margin-block: 3px 10px }
 .card-meta, .card-actions { flex-wrap: wrap }
 .badge { padding: 2px 8px; font-size: 12px }
-.card-defaults { margin-top: 9px }
+.card-defaults, .card .tunnel-warning, .card .saved { margin-top: 9px }
+.tunnel-warning { color: var(--caution-text) }
+.card .tunnel-warning {
+  background: var(--caution-soft); border-left: 3px solid var(--caution);
+  border-radius: var(--radius); padding: 8px 10px;
+}
+.card .saved { color: var(--accent); font-weight: 600 }
 .card-actions { margin-top: 16px }
 .card-actions span { margin-left: auto }
 .demo { justify-content: space-between; gap: 12px; flex-wrap: wrap }

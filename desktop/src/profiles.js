@@ -1,6 +1,7 @@
 "use strict";
 
 const {randomBytes} = require("node:crypto");
+const {temporary} = require("./preload-shell");
 
 const choices = {
   transport: ["other", "local", "lan_https", "tailscale"],
@@ -9,9 +10,8 @@ const choices = {
 };
 const fields = ["id", "nickname", "url", ...Object.keys(choices), "hud", "sound"];
 const validId = id => typeof id === "string" && /^[a-f0-9]{16}$/.test(id);
-const temporary = url => /(^|\.)trycloudflare\.com\.?$/i.test(new URL(url).hostname);
 
-function origin(value, once = false) {
+function origin(value) {
   if (typeof value !== "string" || value.length > 2048 ||
       !/^https?:\/\/[^/\\@?#\s\x00-\x1f\x7f]+\/?$/i.test(value)) throw Error("Invalid origin");
   const url = new URL(value);
@@ -19,17 +19,16 @@ function origin(value, once = false) {
   if (url.protocol === "http:" && !/^http:\/\/(?:127\.0\.0\.1|\[::1\]|localhost)(?::[0-9]+)?\/?$/i.test(value)) {
     throw Error("Use HTTPS for remote hosts");
   }
-  if (!once && temporary(url)) throw Error("Temporary tunnel addresses are not saved.");
   return url.origin;
 }
 
-function normalize(input, once = false) {
+function normalize(input) {
   const {id = randomBytes(8).toString("hex"), nickname, hud = false, sound = false} = input;
   if (!validId(id) || typeof nickname !== "string" || !nickname.trim() || [...nickname].length > 40 ||
       /[\x00-\x1f\x7f-\x9f]/.test(nickname) || typeof hud !== "boolean" || typeof sound !== "boolean") {
     throw Error("Invalid profile");
   }
-  const result = {id, nickname: nickname.trim(), url: origin(input.url, once), hud, sound};
+  const result = {id, nickname: nickname.trim(), url: origin(input.url), hud, sound};
   for (const [field, values] of Object.entries(choices)) {
     const value = input[field] === undefined ? values[0] : input[field];
     if (!values.includes(value)) throw Error("Invalid preference");

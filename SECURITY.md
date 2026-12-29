@@ -25,7 +25,9 @@ The optional `--lifeline-stdin` flag requests normal shutdown at EOF or a descri
 
 Use trusted capture hosts. An untrusted page can misrepresent its state or a command outcome. The [operator app](desktop/README.md) isolates the page in a fresh memory partition and limits navigation, requests, permissions and bridge commands. Closing the view drops the socket. A timeout, an observed state on a legacy host, a successful host write and engine completion are distinct outcomes. Verify physical effects independently.
 
-Profiles contain nicknames, origins and preferences in the operator account. Protect the account and review saved names. Temporary tunnel addresses are one-time only. Pair on the host page. Never put sensitive data into the ASCII helper. The page converts it locally, but key sequences can reveal the text to the capture host and can act on whichever field currently has focus on the source display. Review line breaks and tabs before typing.
+Profiles contain nicknames, origins and preferences in the operator account. Protect the account and review saved names. A saved temporary tunnel address can expire or be reassigned. Confirm the current address with the capture host operator over a separate trusted channel before connecting or entering a pairing code. The reachability check only tests for an HTML response. Update or delete stale profiles. Pair on the host page each time you open a fresh view. The app keeps codes and cookies out of profiles.
+
+Never put sensitive data into the ASCII helper. The page converts it locally, but key sequences can reveal the text to the capture host and can act on whichever field currently has focus on the source display. Review line breaks and tabs before typing.
 
 ## Audit and capacity
 

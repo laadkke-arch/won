@@ -9,12 +9,12 @@ const text = value => typeof value === "string" && value.length <= 256;
 function profile(input) {
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       !Object.keys(input).every(k => profiles.fields.includes(k))) return false;
-  try { profiles.normalize(input, true); return true; } catch { return false; }
+  try { profiles.normalize(input); return true; } catch { return false; }
 }
 function connection(input) {
   if (id(input)) return true;
   if (!fields(input, "url")) return false;
-  try { profiles.origin(input.url, true); return true; } catch { return false; }
+  try { profiles.origin(input.url); return true; } catch { return false; }
 }
 const table = {
   "profiles:list": ["shell", "request", none], "profiles:save": ["shell", "request", profile],

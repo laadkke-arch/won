@@ -53,10 +53,10 @@
           <strong data-ko="아직 저장된 호스트가 없습니다">No saved hosts yet</strong>
           <ol>
             <li data-ko="캡처 호스트 담당자에게 HTTPS 주소를 요청하세요. 사설 VPN이나 본인 인증을 거치는 고정 주소의 HTTPS 터널처럼 접근이 제한된 경로를 사용하세요.">Ask the capture host’s operator for its HTTPS address. Use an access-controlled route such as a private VPN or a named HTTPS tunnel with an identity check.</li>
-            <li><span data-ko="호스트를 추가한 뒤 ">Add the host, then select </span><b data-ko="연결">Connect</b><span data-ko="을 선택하세요.">.</span></li>
+            <li><span data-ko="별칭을 입력하고 ">Enter a nickname and select </span><b data-ko="호스트 저장">Save host</b><span data-ko="을 누르세요. 저장한 호스트에서 ">. On the saved host, select </span><b data-ko="연결">Connect</b><span data-ko="을 누르세요.">.</span></li>
             <li data-ko="연결할 때마다 담당자가 알려 주는 페어링 코드를 콘솔 화면에 입력하세요. 코드는 프로필, 링크, 진단 보고서에 저장되지 않습니다.">Type the pairing code the operator reads to you. Enter it on the console page each time. It is never saved in a profile, link or diagnostic report.</li>
           </ol>
-          <p><span data-ko="담당자와 함께 임시 주소로 잠시 데모를 진행하려면 ">For a short supervised demo with a temporary address, choose </span><b data-ko="저장 없이 한 번만 열기">Open once</b><span data-ko="를 선택하세요. 호스트 없이 체험하려면 로컬 데모를 시작하세요.">. To explore without a host, start the local demo.</span></p>
+          <p data-ko="주소만 입력하면 저장 없이 한 번만 열 수도 있습니다. 호스트 없이 체험하려면 로컬 데모를 시작하세요.">To open once without saving, enter just the address. To explore without a host, start the local demo.</p>
         </div>
         <div id="hosts"></div>
         <template id="host-card">
@@ -70,6 +70,8 @@
                 <span class="badge last" data-ko="최근 사용" hidden>Last used</span>
               </p>
               <p class="card-defaults"></p>
+              <p class="tunnel-warning" hidden data-ko="임시 터널 주소입니다. 터널을 다시 시작하면 이 주소로 연결되지 않을 수 있습니다. 페어링 전에 담당자에게 주소를 확인하고, 바뀌었다면 ‘수정’을 누르세요.">Temporary tunnel address. It may stop working if the tunnel restarts. Confirm the address with the operator before pairing. Choose Edit if it changed.</p>
+              <p class="saved" role="status" hidden data-ko="호스트를 저장했습니다. ‘연결’을 누른 뒤 호스트 화면에서 페어링 코드를 입력하세요.">Host saved. Choose Connect, then enter the pairing code on the host page.</p>
             </div>
             <div class="card-actions">
               <button class="primary" data-ko="연결">Connect</button><button data-ko="수정">Edit</button><button>Delete</button>
@@ -87,9 +89,12 @@
       <form autocomplete="off">
         <h2 id="heading">Add a host</h2>
         <label><span data-ko="호스트 주소 (HTTPS)">Host address (HTTPS)</span><input type="url" id="url" required placeholder="https://console.example.net" maxlength="2048" aria-describedby="url-hint"></label>
-        <p id="url-hint" data-ko="접근이 제한된 캡처 호스트의 HTTPS 주소를 입력하세요. 일반 HTTP는 로컬 루프백에서만 사용할 수 있습니다.">Use the capture host’s access-controlled HTTPS address. Plain HTTP is accepted for loopback only.</p>
+        <p id="url-hint" role="status">
+          <span id="origin-hint" data-ko="접근이 제한된 캡처 호스트의 HTTPS 주소를 입력하세요. 일반 HTTP는 로컬 루프백에서만 사용할 수 있습니다.">Use the capture host’s access-controlled HTTPS address. Plain HTTP is accepted for loopback only.</span>
+          <span id="tunnel-warning" class="tunnel-warning" hidden data-ko="임시 터널 주소도 저장할 수 있습니다. 터널을 다시 시작하면 이 주소로 연결되지 않을 수 있습니다.">You can save this temporary tunnel address. It may stop working if the tunnel restarts.</span>
+        </p>
         <button type="button" id="once" data-ko="저장 없이 한 번만 열기">Open once without saving</button>
-        <p data-ko="담당자와 함께 쓰는 임시 터널 주소는 저장되지 않습니다.">For a temporary supervised tunnel address. It is never saved.</p>
+        <p data-ko="페어링 코드는 호스트 화면에서만 입력하세요. 코드는 저장되지 않습니다.">Enter the pairing code only on the host page. It is never saved.</p>
         <label><span data-ko="별칭">Nickname</span><input id="nickname" maxlength="40" required placeholder="Remote host" data-ko-placeholder="원격 호스트"></label>
         <div class="grid">
           <label><span data-ko="연결 방식">Transport</span><select id="transport">

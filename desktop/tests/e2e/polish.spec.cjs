@@ -76,7 +76,7 @@ test("E-2 reachable cards retain their node, focus and contents on refresh", asy
   assert.equal(await card.locator(".probe").innerText(), "Checking…");
   gate.resolve();
   await shell.waitForSelector('#hosts .probe:text-is("Reachable")');
-  await card.getByText("Edit").focus();
+  await card.getByRole("button", {name: "Edit", exact: true}).focus();
   const result = await shell.evaluate(async () => {
     const list = document.getElementById("hosts"), node = list.firstElementChild, focus = document.activeElement;
     let mutations = 0;
@@ -177,9 +177,20 @@ test("E-6 a failed probe needs confirmation and changing the origin resets it", 
 });
 
 test("E-7 disconnect returns to Connect and deleting requires confirmation", async t => {
-  const {shell} = await launch(t);
+  const {app, shell} = await launch(t);
   const url = await site(t);
   await save(shell, url);
+  // Deliver the open request's reply before its state event. The selected
+  // profile must still label the console when that event finally arrives.
+  await app.evaluate(({BrowserWindow}) => {
+    const wc = BrowserWindow.getAllWindows()[0].webContents;
+    const send = wc.send.bind(wc);
+    wc.send = (name, data) => {
+      if (name !== "connect:state" || !data.open) return send(name, data);
+      wc.send = send;
+      setTimeout(() => send(name, data), 100);
+    };
+  });
   const connect = shell.locator("#hosts button:first-of-type");
   await connect.click();
   await shell.waitForSelector("#disconnect");

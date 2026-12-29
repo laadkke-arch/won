@@ -47,6 +47,8 @@ npm.cmd run setup
 npm.cmd start
 ```
 
+To [save a capture host](desktop/README.md#save-and-connect-to-a-capture-host), enter its HTTPS address and a nickname, choose **Save host**, then select **Connect** on the card. Enter the pairing code separately on the host page. If a temporary tunnel restarts, confirm the current address with the operator and use **Edit** to update it.
+
 Choose **Local demo (fake devices)** with the standalone server stopped. The app can also open an older M3 host. The page adapter labels observed host state separately from an acknowledged command.
 
 ## Control a session

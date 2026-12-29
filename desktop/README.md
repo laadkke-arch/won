@@ -17,21 +17,30 @@ The setup command installs the pinned Electron binary. There is no installer or 
 
 The app follows the system language at startup, using Korean for a Korean locale and English otherwise. Choose **EN** or **한국어** in the app header to change the shell, tray and current pairing or console page together. The button hides while session controls are locked. The choice lasts until you quit and stays out of host profiles. The button inside the console changes only that page.
 
-## Open a console
+## Save and connect to a capture host
 
-On first launch, ask the capture host operator for the access-controlled HTTPS address. Save a host, choose **Connect**, then enter the code from the operator on the console page. The app prompts for pairing on each fresh connection. Cards show the nickname, origin, transport label, probe result and display and screen-lock defaults. The last used profile is marked. **Edit** loads the form. Select **Delete** twice within four seconds to remove a profile.
+1. Ask the capture host operator for the current access-controlled HTTPS address. Enter just the origin, such as `https://console.example.net`. Plain HTTP works only on loopback. Leave out credentials, paths, queries and fragments.
+2. Enter a nickname and choose the transport, quality, viewport, pointer, HUD, alert sound and screen-lock settings. Select **Save host**. The app brings the saved card and its **Connect** button into view.
+3. Select **Connect** on that card whenever you want to open the host. Enter the current pairing code on the host page for each fresh connection. The profile never stores a pairing code or cookie.
 
-Choose **Private VPN (HTTPS)** for a new private route, **HTTPS tunnel, proxy or other** for a named route, **LAN HTTPS** for a local network, or **Local loopback** for a host on this computer. These labels keep the existing stored values and change no network settings.
+**Temporary tunnel addresses.** For a short supervised fake demo you can save an HTTPS address on `trycloudflare.com`. The form and saved card warn that the address may stop working if the tunnel restarts. A different host could later use the same name. Confirm the current address with the operator before each connection and before entering a code. If the address changes, choose **Edit**, replace just the address and select **Save host**. Your preferences stay in place. Use a stable, access-controlled HTTPS route for regular use.
+
+Cards show the nickname, origin, transport label, probe result and defaults. The last used profile is marked. **Reachable** means the address returned HTML to a check without credentials or redirects. Verify the host's identity separately. Choose **Delete**, then **Confirm delete** within four seconds to remove a profile.
+
+Choose **Private VPN (HTTPS)** for a private route, **HTTPS tunnel, proxy or other** for a tunnel or proxy, **LAN HTTPS** for a local network, or **Local loopback** for a host on this computer. A new temporary tunnel defaults to the tunnel label unless you already chose a transport. Labels change no network settings.
+
+## Other ways to open a console
 
 - **Local demo (fake devices)** starts this checkout's Python interpreter with synthetic capture, in-memory manual input and the fake session engine. It pairs the demo view once. Disconnect or quit to stop the child. If another host owns this checkout, stop it through its own supervisor first.
-- **Save host** stores a nickname, an HTTPS origin, a transport label, quality, viewport, pointer, HUD, alert and screen-lock preferences. HTTP is limited to loopback. Enter only the origin. The app checks reachability without pairing or following redirects. **Reachable** means the address returned HTML. Confirm its identity separately with the operator.
-- **Open once without saving** opens a temporary connection without automatic app reloads. Temporary tunnel addresses cannot be saved. Confirm the current address separately with the capture host operator. Never reuse a temporary address later.
-- Pair in the host page. Verify the role, all three modes and live motion. Only a controller can send input. Reopening the view creates a fresh memory partition and requires pairing. On a connection failure the page retries its socket. For a saved host, the app can reload after a failed load, renderer failure or prolonged loss of contact. A fresh console starts paused and never replays a session command or input.
-- On enhanced hosts the profile applies display settings. A saved alert preference starts audio only after an operator click on the console. A **Page adapter** label identifies an older M3 page without the bridge. Status comes from the page and authenticated state requests. Display preferences and diagnostics are unavailable there.
+- **Open once without saving** needs just the address. It opens a single view without creating or changing a profile or enabling automatic app reloads.
 
 ## Connection status
 
 The strip shows connection, video and control separately, with the selected host and STOP. The console below has its own session actions and manual controls. **Disconnect** returns focus to the saved host’s Connect button. After an interrupted connection, **Reconnect** opens a fresh view. **Sign out** is on the console page. Disconnecting, reconnecting or signing out ends a running controller session.
+
+Verify the role, all three modes and live motion. Only a controller can send input. Reopening the view creates a fresh memory partition and requires pairing. On a connection failure the page retries its socket. For a saved stable host the app can also reload after a failed load, renderer failure or prolonged loss of contact. For a saved temporary tunnel the app returns to the card instead. Confirm the address, then choose **Connect** or **Reconnect**. A fresh console starts paused and never replays a session command or input.
+
+On enhanced hosts the profile applies display settings. A saved alert preference starts audio only after an operator click on the console. A **Page adapter** label identifies an older M3 page without the bridge. Status comes from the page and authenticated state requests. Display preferences and diagnostics are unavailable there.
 
 Each host card allows eight seconds for a response. After one missed probe the badge reads **No answer yet, retrying**. The app checks again after about five seconds. Two consecutive misses show **Unreachable**. A response or an address change resets this count. A certificate problem (`tls_error`) or unexpected response appears immediately. The list refreshes about every 30 seconds and keeps the last result visible during a check. An open connection’s health probe uses five seconds.
 
@@ -56,7 +65,9 @@ During a controller session only status and STOP remain on the strip. Leaving th
 
 ## Privacy and trust
 
-Only validated profile fields and the last selected profile ID go into the app's `profiles.json` in its user data directory. Nicknames and stable origins are visible there. Never put private material in a nickname. Pairing codes and cookies are excluded. The demo uses the capture host's private temporary connection file and drains structured stderr until exit. Diagnostics are written only through a save dialog. They contain allowlisted console metrics, app versions, platform, display preferences, status age and bounded STOP and demo event histories.
+Only validated profile fields and the last selected profile ID go into the app's `profiles.json` in its user data directory. Nicknames and all saved origins are visible there. Never put private material in a nickname. Pairing codes and cookies are excluded. The demo uses the capture host's private temporary connection file and drains structured stderr until exit. Diagnostics are written only through a save dialog. They contain allowlisted console metrics, app versions, platform, display preferences, status age and bounded STOP and demo event histories.
+
+Existing profiles work without migration. Before returning to an older build that rejects temporary URLs, delete those profiles in the current app so the older build can read the file.
 
 The app uses a local custom scheme and an isolated sandboxed view with exact-origin request and navigation checks. It rejects new windows, downloads and permissions other than main-frame pointer lock and fullscreen. A host page can still lie about what happened. Use trusted hosts and read the [security limits](../SECURITY.md). The development build permits DevTools. Electron 45 omits three settings from the runtime preference report. The factory checks drag navigation, spell checking and DevTools at creation and checks all reported isolation settings on each new web contents.
 
@@ -68,6 +79,6 @@ npm.cmd run test:e2e
 npm.cmd audit
 ```
 
-The first command includes static security checks. The second runs both suites sequentially with `node --test --test-concurrency=1 "tests/e2e/*.spec.cjs"` so they can share the demo lock and shortcut. It opens real Electron windows and includes a 60-second demo exercise. It requires the Python environment, Git history containing `0d1121b`, a free checkout lock and a desktop session. It uses temporary app data, fake devices and loopback. The legacy fixture extracts only the original tracked server and web files. See [verification](../VERIFICATION.md) for results and remaining checks.
+The first command includes static security checks. The second runs the Electron suites sequentially with `node --test --test-concurrency=1 "tests/e2e/*.spec.cjs"` so they can share the demo lock and shortcut. It opens real Electron windows and includes a 60-second demo exercise. It requires the Python environment, Git history containing `0d1121b`, a free checkout lock and a desktop session. It uses temporary app data, fake devices and loopback. The temporary address test blocks external resolution and proxy routing. The legacy fixture extracts only the original tracked server and web files. See [verification](../VERIFICATION.md) for results and remaining checks.
 
 Before distribution, decide licensing and notices, review packaging, disable run-as-Node, environment options and inspection arguments, enforce archive-only loading and integrity, and remove extra local-file privileges.
