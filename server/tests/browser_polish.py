@@ -463,6 +463,20 @@ async def delayed_link(page, host):
           f"Background page after 2 s: {visibility}, controller present: {controller}")
 
 
+async def fill_notice(page, ws):
+    await page.select_option("#view-mode", "fill")
+    await app.send(ws, "released", reason="deadman")
+    await page.wait_for_selector('#manual-reason:empty ~ #notice:has-text("gap in the control link")')
+    for width, height in ((1280, 800), (1024, 640), (720, 800), (390, 844)):
+        await page.set_viewport_size({"width": width, "height": height})
+        assert await page.is_visible("#notice"), (width, height)
+        assert await page.is_visible("#view-warn"), (width, height)
+        assert "stopped any running session" in await page.inner_text("#notice")
+    await page.set_viewport_size({"width": 1280, "height": 800})
+    await page.select_option("#view-mode", "fit")
+    print("PASS B-12 link-gap notice and Fill warning visible together at four sizes")
+
+
 async def layout(page, host):
     # Feed snapshots through the real socket to hold brief transitions across
     # four viewport changes without stretching any host deadline.
@@ -470,7 +484,7 @@ async def layout(page, host):
     token, ws = host.sockets[owner]
     info = host.summary(token)
     snapshot = info["session"]
-    await app.send(ws, "released", reason="deadman")
+    await fill_notice(page, ws)
     actions = {
         "idle": "start emergency", "starting": "start emergency", "running": "pause stop emergency",
         "paused": "resume takeover stop emergency", "stopping": "stop emergency",

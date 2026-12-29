@@ -257,8 +257,7 @@ input[type=checkbox] { accent-color: var(--accent); vertical-align: middle }
   .session-summary { font-size: 12px; gap: 0 6px }
   #session-note, #session-error { flex-basis: 100% }
   .feedback { flex-basis: 14ch }
-  .feedback:has(#view-warn:not([hidden])) #manual-reason:empty ~ #notice { display: none }
-  #manual-reason:empty ~ #view-warn { grid-column: 1 / -1 }
+  .feedback:has(#view-warn:not([hidden])) #manual-reason:empty ~ :is(#notice, #view-warn) { grid-area: auto; grid-column: 1 / -1 }
   #extras-status:not(:empty) { flex-basis: 100%; order: 1 }
 }
 @media (max-width: 980px) {

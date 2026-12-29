@@ -111,12 +111,14 @@ Local verification used CPython 3.13.17, Node 24.23.0, Playwright 1.66.1, Chromi
 | Python discovery | 116 | 4 | 0 |
 | Web Node | 35 | 0 | 0 |
 | Chromium real host, fixture and extras | 11 + 11 + 10 | 0 | 0 |
-| Chromium polish and legacy fixture | 11 + 2 | 0 | 0 |
+| Chromium polish and legacy fixture | 12 + 2 | 0 | 0 |
 | Desktop Node including security lint | 17 | 0 | 0 |
 | Standalone security lint rerun | 4 | 0 | 0 |
 | Real Electron, original and polish | 14 + 7 | 0 | 0 |
 
-The final run had **234 distinct passes, four expected skips and zero failures**, counting the security lint once. The skips were the three Linux launcher tests and the optional external transport. Windows held a temporary lock file open during cleanup in `test_no_flag` on the first run. Two subsequent full discovery runs passed. The offline example, dependency check and CLI help succeeded. The npm audit found no vulnerabilities. All 21 files already present in the three test directories at `ad6d617` are unchanged. Verify with `git diff --name-status ad6d617 -- server/tests tests_browser desktop/tests`. Only added files should appear.
+Pass 3 had **235 distinct passes, four expected skips and zero failures**, counting the security lint once. The skips were the three Linux launcher tests and the optional external transport. The offline example, dependency check and CLI help succeeded. The npm audit found no vulnerabilities. All 21 files already present in the three test directories at `ad6d617` are unchanged. Verify with `git diff --name-status ad6d617 -- server/tests tests_browser desktop/tests`. Only added files should appear.
+
+Chromium check B-12 covers the [V-12 fix](docs/UI_POLISH_VERIFICATION.md#pass-3-resolves-v-12). After a simulated link gap in Fill, the release notice and the crop warning were both visible at 1280 × 800, 1024 × 640, 720 × 800 and 390 × 844. A separate check found the notice by its accessible status role at every size. Screen reader audio was not tested.
 
 After the [visual audit](docs/UI_POLISH_VERIFICATION.md), Chromium check B-11 reproduced the missing border with the earlier stylesheet. The check now samples all four edges of in-memory screenshots of the live synthetic stream. Every pixel of the 2 px input border matched the accent color in Fit, Fill, Focus view and fullscreen. The 3 px keyboard focus ring also matched on all four edges. All 45 hit tests reached the display surface.
 
@@ -129,7 +131,7 @@ A separate layout check covered 20 viewport and input configurations from 320 to
 | Stage at 1280 × 800, Focus | 718 px | ≥ 700 px |
 | Idle DOM changes over 5 s outside RTT, Details and optional key controls | 0 | 0 |
 | Screen rectangle reads across 300 moves in one second | 4 | ≤ 6 |
-| Longest heartbeat gap over 10 s of motion | 116.0 ms | < 300 ms |
+| Longest heartbeat gap over 10 s of motion | 103.0 ms | < 300 ms |
 | Long tasks during motion | None observed | < 200 ms |
 | Resting pointer moves over 3 s | 0 | 0 |
 | Host streams and capture viewers within 2 s of six preset changes | 1 each | 1 each |

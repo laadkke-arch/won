@@ -1,5 +1,17 @@
 # Final verification of the operator UI polish
 
+## Pass 3 resolves V-12
+
+**Verdict** — `APPROVE_FOR_PUSH_AND_PR`
+
+The rule from the second pass puts the status and crop warning on separate lines in Fill below 1100 px when there is no manual input warning. Chromium check B-12 failed at 1024 × 640 with the previous stylesheet. With the fix, both messages were visible at 1280 × 800, 1024 × 640, 720 × 800 and 390 × 844 after a simulated link gap.
+
+All 35 web Node, 46 Chromium, 17 desktop Node and 21 Electron end-to-end checks passed on Windows 11. Server discovery passed 116 tests with four expected skips. See [verification results](../VERIFICATION.md#operator-ui-polish-on-windows-11-x64).
+
+Earlier reviews are preserved in the [second pass](#second-pass-3df17a6) and [first pass](#first-pass-55ed085).
+
+## Second pass, `3df17a6`
+
 **Verified** — `ad6d617..3df17a6` for Issue #2, against [UI_POLISH_SPEC.md](UI_POLISH_SPEC.md) and the overrides in [UI_POLISH_REVIEW.md](UI_POLISH_REVIEW.md).
 
 **Verdict** — `FIX_BEFORE_PUSH`, for one CSS rule. 1 blocking finding is open (V-12). The earlier blocking finding (V-1) is fixed.
@@ -7,11 +19,6 @@
 `3df17a6` fixes V-1 to V-9 and partly fixes V-10 and V-11. It also brought in V-12: in Fill view below 1100 px, the line that explains why input stopped is no longer shown. That rule came from the patch suggested in the first pass of this report, so the mistake started here. A replacement for the rule was tried in a scratch copy, and all web suites pass with it.
 
 All runs used the fake host over loopback on Windows 11. No repository code or test was changed.
-
-- [Second pass, `3df17a6`](#second-pass-3df17a6): current state
-- [First pass, `55ed085`](#first-pass-55ed085): original findings, kept as a record
-
-## Second pass, `3df17a6`
 
 ### V-12 Blocking: Fill view hides the status line below 1100 px [run]
 
