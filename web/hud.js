@@ -38,7 +38,10 @@ const ConsoleHud = (() => {
         audio.resume().catch(() => { sound.checked = false; });
       }
     });
+    const warn = get("view-warn");
     function resize() {
+      const hidden = mode.value !== "fill";
+      if (warn.hidden !== hidden) warn.hidden = hidden;
       const {width, height} = core.state().frame;
       const box = viewBox(mode.value, surface.clientWidth, surface.clientHeight, width, height);
       surface.classList.toggle("scaled", !!box);
@@ -47,11 +50,32 @@ const ConsoleHud = (() => {
         surface.style.setProperty("--view-height", box.height + "px");
       }
     }
-    function badge(value) {
-      const el = document.createElement("b");
-      el.textContent = value ?? "—";
-      return el;
+    // Keep the text nodes themselves stable while the stream is running.
+    function slot(parent = hud) {
+      const node = document.createTextNode("");
+      parent.append(node);
+      return value => {
+        if (node.data !== value) node.data = value;
+      };
     }
+    function badge() {
+      const el = document.createElement("b");
+      hud.append(el);
+      const write = slot(el);
+      return (value, release = false) => {
+        if (release && el.dataset.release !== value) el.dataset.release = value;
+        write(value ?? "—");
+      };
+    }
+    const headline = slot();
+    hud.append("\nHost release ");
+    const release = badge();
+    hud.append("\n");
+    const capture = badge();
+    hud.append(" ");
+    const manual = badge();
+    hud.append(" ");
+    const engine = badge(), metrics = slot(), hint = slot();
     const metric = (v, unit) => Number.isFinite(v) && v >= 0
       ? (unit === "fps" ? v.toFixed(1) : Math.round(v)) + " " + unit : "—";
     function update() {
@@ -61,9 +85,12 @@ const ConsoleHud = (() => {
         lastFrame = frame;
         resize();
       }
-      if (s.link === "connected" && s.video === "waiting") waitingSince ??= performance.now();
+      // Match the video pill during first-frame confirmation. The underlying
+      // video signal remains conservative for other consumers of the bridge.
+      const waiting = get("app").dataset.video === "waiting";
+      if (s.link === "connected" && waiting) waitingSince ??= performance.now();
       else waitingSince = null;
-      const next = alarm(s, performance.now() - waitingSince);
+      const next = alarm(waiting ? {...s, video: "waiting"} : s, performance.now() - waitingSince);
       if (next !== alert) {
         surface.classList.remove(alert);
         alert = next;
@@ -76,13 +103,18 @@ const ConsoleHud = (() => {
       }
       if (hud.hidden) return;
       const role = s.link === "connected" ? (s.controller ? "Controller" : "Read-only") : "Offline";
-      const release = badge(s.release_status);
-      release.dataset.release = s.release_status;
-      hud.replaceChildren(role, " · ", session?.state ?? "—", session?.pending ? " → " + session.pending : "",
-        " · ", s.input, "\nHost release ", release, "\n", badge(m?.capture), " ", badge(m?.manual), " ",
-        badge(m?.engine), "\nCapture ", metric(t.capture_fps, "fps"), " · Stream ", metric(t.stream_fps, "fps"),
-        "\nFrame age ", metric(t.frame_age_ms, "ms"), " · RTT ", metric(t.rtt_ms, "ms"),
-        "\nKeys ", String(t.held_keys ?? "—"), " · Buttons ", String(t.held_buttons ?? "—"));
+      headline(role + " · " + (session?.state ?? "—") + (session?.pending ? " → " + session.pending : "") +
+        " · " + s.input);
+      release(s.release_status, true);
+      capture(m?.capture);
+      manual(m?.manual);
+      engine(m?.engine);
+      metrics("\nCapture " + metric(t.capture_fps, "fps") + " · Stream " + metric(t.stream_fps, "fps") +
+        "\nFrame age " + metric(t.frame_age_ms, "ms") + " · RTT " + metric(t.rtt_ms, "ms") +
+        "\nKeys " + (t.held_keys ?? "—") + " · Buttons " + (t.held_buttons ?? "—"));
+      const warnings = [s.wan.link === "unsteady" && "Link unsteady", s.wan.rtt === "poor" && "High latency",
+        s.wan.transit === "slow" && "Stream slow"].filter(Boolean);
+      hint(warnings.length ? "\n" + warnings.join(" · ") : "");
     }
     toggle.onclick = () => {
       hud.hidden = !hud.hidden;
@@ -91,7 +123,8 @@ const ConsoleHud = (() => {
     };
     mode.onchange = () => { core.pauseInput(); resize(); };
     get("extras").hidden = get("display-tools").hidden = false;
-    new ResizeObserver(resize).observe(surface);
+    if (typeof ResizeObserver === "function") new ResizeObserver(resize).observe(surface);
+    else window.addEventListener("resize", resize);
     core.subscribe(update);
     setInterval(update, 500);
     update();

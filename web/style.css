@@ -1,190 +1,293 @@
+/* tokens:start */
 :root {
   color-scheme: dark;
-  --page: #0d1117;
-  --panel: #161d26;
-  --edge: #2e3948;
-  --muted: #a9b6c7;
-  --ink: #eff5fa;
-  --mint: #6ee6c2;
-  --pad: clamp(12px, 1.7vw, 32px);
-  font: 15px/1.5 system-ui, "Malgun Gothic", sans-serif;
-  color: var(--ink);
-  background: var(--page);
+  --page: #0d1117;  --panel: #161d26;  --raised: #1b2430;
+  --edge: #2e3948;  --edge-strong: #394759;
+  --ink: #eff5fa;   --muted: #a9b6c7;
+  --accent: #6ee6c2;  --accent-ink: #081f1a;  --accent-soft: #17332f;  --accent-edge: #43776d;
+  --caution: #eac07c; --caution-soft: #402919; --caution-text: #ffd3ab;
+  --danger: #ff847d;  --danger-ink: #300504;  --danger-soft: #3b2125;
+  --danger-edge: #a85048; --danger-text: #ffaaa4;
+  --focus: #96c8ff;
+  --radius: 7px;  --radius-lg: 14px;
+  --ctl: 36px;  --ctl-compact: 30px;  --ctl-touch: 44px;
+  --gap: 8px;   --pad: clamp(10px, 1.2vw, 20px);
+  --text: 14px/1.4 system-ui, "Malgun Gothic", sans-serif;
+  --mono: 13px/1.4 ui-monospace, monospace;
+  --mint: var(--accent);            /* kept: existing rules reference it */
 }
-* { box-sizing: border-box }
+/* tokens:end */
+* { box-sizing: border-box; min-width: 0 }
 [hidden] { display: none !important }
-body, h1, h2, h3, p { margin: 0 }
-body { overflow-wrap: anywhere; word-break: keep-all }
-p { color: var(--muted) }
-svg { width: 19px; height: 19px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.9;
-      stroke-linecap: round; stroke-linejoin: round }
-.identity, header, .session, button, .strip, .activity, .tools, .setting, .actions, footer {
-  display: flex; align-items: center; gap: 12px;
+body, h1, h2, h3, p, dl, dd, ul, ol { margin: 0 }
+body { background: var(--page); color: var(--ink); font: var(--text); overflow-wrap: anywhere }
+p, label { color: var(--muted) }
+svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor;
+  stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.9 }
+button, input, select, kbd, textarea {
+  font: inherit; border: 1px solid var(--edge-strong); background: var(--raised); color: var(--ink);
+  border-radius: var(--radius); padding: 4px 11px;
 }
-.identity { font-size: 18px; font-weight: 650; letter-spacing: -.035em; gap: 10px }
-.mark { width: 30px; height: 30px; color: var(--mint); stroke-width: 2.4 }
-button, input, select, kbd {
-  color: inherit; background: #1b2430; border: 1px solid #394759;
-  border-radius: 7px; font: inherit; line-height: 1.3; padding: 8px 12px;
-}
-button, select { cursor: pointer; font-size: 14px; min-height: 38px }
-button { justify-content: center; gap: 8px; font-weight: 600 }
-button:enabled:hover, select:hover { border-color: #91a4ba; filter: brightness(1.14) }
-button:active:enabled { filter: brightness(.92) }
+button, select { min-height: var(--ctl); cursor: pointer }
+button { display: inline-flex; justify-content: center; align-items: center; gap: 6px; font-weight: 600 }
+button:enabled:hover, select:hover { border-color: var(--muted); filter: brightness(1.12) }
+button:enabled:active { filter: brightness(.92) }
 button:disabled { opacity: .55; cursor: default }
-:focus-visible { outline: 3px solid #96c8ff; outline-offset: 3px }
-.primary { background: var(--mint); color: #081f1a; border-color: transparent }
-#stop { background: #ff847d; border-color: transparent; color: #300504; font-weight: 800 }
-#stop span { font-weight: 650 }
-#help { margin-left: auto; background: transparent }
-.pairing {
-  min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 18px;
-  background-image: radial-gradient(#263545 1px, transparent 1px);
-  background-size: 24px 24px;
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px }
+.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent }
+#stop { background: var(--danger); color: var(--danger-ink); border-color: transparent; font-weight: 800 }
+.pills, .pill, .light { display: flex; align-items: center; gap: 6px }
+.pill { border: 1px solid var(--edge); border-radius: 20px; padding: 4px 10px; color: var(--muted);
+  white-space: nowrap; contain: content; font-size: 13px; font-weight: 600 }
+.light::before { content: ""; width: 7px; height: 7px; background: currentColor; border-radius: 50%; flex: none }
+.identity { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 650; letter-spacing: -.03em }
+.mark { width: 27px; height: 27px; color: var(--accent); stroke-width: 2.4 }
+button[aria-pressed=true], button[aria-expanded=true] {
+  color: var(--accent); background: var(--accent-soft); border-color: var(--accent-edge);
 }
-.card, dialog { width: min(100%, 420px); padding: clamp(22px, 5vw, 36px); background: var(--panel);
-  border: 1px solid #354253; border-radius: 16px; box-shadow: 0 16px 72px #0007 }
-.pairing h1 { margin: 36px 0 6px; font-size: 27px; letter-spacing: -.035em }
-.pairing label { display: block; margin: 25px 0 8px; font-size: 14px; font-weight: 600 }
+
+/* Connection and pairing */
+.pairing { min-height: 100dvh; display: grid; place-items: center; padding: var(--pad) }
+.card, dialog { width: min(100%, 430px); padding: clamp(20px, 4vw, 34px); background: var(--panel);
+  border: 1px solid var(--edge); border-radius: var(--radius-lg); color: var(--ink) }
+.pairing h1 { margin: 30px 0 6px; font-size: 27px; letter-spacing: -.03em }
+.pairing label { display: block; margin: 24px 0 8px; font-weight: 600; color: var(--ink) }
 .pairing input { width: 100%; background: var(--page); font-size: 20px; letter-spacing: .15em; height: 48px }
 .pairing button { width: 100%; min-height: 46px; margin-top: 18px; font-size: 15px }
-.pairing button svg { margin-left: 6px }
-p[role=alert]:not(:empty) { margin-top: 12px; font-size: 14px; color: #ffaaa4 }
-.console { height: 100vh; height: 100dvh; display: flex; flex-direction: column }
-header, footer { padding: 12px var(--pad); background: #121820; gap: 16px; flex-wrap: wrap }
-header { border-bottom: 1px solid var(--edge) }
-.session { padding-left: 20px; border-left: 1px solid var(--edge); color: var(--muted); font-size: 14px }
-.light { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap }
-.light::before { content: ""; width: 8px; height: 8px; background: currentColor; border-radius: 50% }
-.light { color: #eac07c }
-.light.on { color: var(--mint) }
-.light.on::before { box-shadow: 0 0 0 4px #6ee6c21a }
-#role { background: #202934; color: #d8e1ee; border-radius: 5px; padding: 3px 8px; font-size: 13px }
-#error { padding: 8px var(--pad); color: #ffd3ab; background: #402919; font-size: 14px }
-#session-panel, .session-heading, .session-controls {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-}
-#session-panel {
-  flex: none; padding: 10px var(--pad); border-bottom: 1px solid var(--edge);
-  background: var(--panel); justify-content: space-between;
-}
-.session-summary { flex: 1 1 220px; font-size: 13px; color: var(--muted) }
-.session-heading { color: var(--ink); font-size: 14px; gap: 10px }
-#session-state { font-weight: 600; color: #eac07c }
-#session-state[data-state=running] { color: var(--mint) }
-#session-state[data-state=fault], #session-error { color: #ffaaa4 }
-#session-seq { color: var(--muted); font: 13px ui-monospace, monospace }
-#session-error { display: block }
-#session-start:enabled { background: #17332f; color: var(--mint); border-color: #43776d }
-#session-emergency, #session-stop.confirm { color: #ffaaa4; border-color: #a85048; background: #3b2125 }
-.console main {
-  padding: 0 var(--pad); flex: 1 0 auto; min-height: 0;
-  display: grid; grid-template-rows: auto minmax(180px, 1fr) auto;
-}
-.strip, .tools { padding-block: 12px; font-size: 14px; color: var(--muted) }
-.strip { justify-content: space-between }
-.activity { flex-wrap: wrap; gap: 4px 18px; padding-left: 4px }
-#arm, #retry { flex: none }
-#surface {
-  min-width: 0; min-height: 0; position: relative; background: #030508;
-  border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--edge);
-  display: grid; place-items: center; user-select: none;
-}
-#surface.active { outline: 2px solid var(--mint); outline-offset: 1px; cursor: crosshair; touch-action: none }
-#screen { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: contain; pointer-events: none }
-#placeholder { font: 14px ui-monospace, monospace }
-.tools { gap: 24px; flex-wrap: wrap }
-.setting { gap: 10px }
-.tools button, .tools select { color: var(--ink) }
-.switch { display: inline-flex }
-.switch button { border-radius: 7px 0 0 7px; background: var(--panel); color: var(--muted) }
-.switch button + button { border-radius: 0 7px 7px 0; margin-left: -1px }
-.switch button[aria-pressed=true] { position: relative; color: var(--mint); background: #17332f; border-color: #43776d }
-.switch button:focus-visible { z-index: 1 }
-#full { margin-left: auto }
-footer { border-top: 1px solid var(--edge); color: var(--muted); gap: 6px clamp(14px, 2vw, 38px); font-size: 13px }
-footer span { display: flex; gap: 8px; align-items: baseline }
-footer b { font: 500 13px ui-monospace, monospace; color: var(--ink) }
-.keys { margin-left: auto }
-dialog { width: min(92vw, 470px); color: var(--ink) }
-dialog::backdrop { background: #060a10c9 }
-dialog .strip { padding: 0; color: var(--ink) }
-dialog h3 { font-size: 16px; margin: 20px 0 5px }
-dialog p { font-size: 14px }
+.more { border-top: 1px solid var(--edge); margin-top: 24px; padding-top: 18px }
+summary { cursor: pointer; font-weight: 600 }
+.more p, #pair-status:not(:empty), p[role=alert]:not(:empty) { margin-top: 10px }
+p[role=alert], #paste-preview.invalid { color: var(--danger-text) }
+dialog { width: min(94vw, 580px); max-height: 92dvh }
+dialog::backdrop { background: color-mix(in srgb, var(--page) 82%, transparent) }
+dialog h3 { font-size: 15px; margin: 18px 0 4px }
 dialog strong { color: var(--ink) }
-kbd { padding: 1px 4px; font: 13px ui-monospace, monospace; color: var(--ink); border-radius: 4px }
-.actions { margin-top: 24px }
-@media (max-width: 920px) {
-  header, .tools { gap: 10px }
-  #stop span, #help span, #full span { display: none }
-  .session { padding-left: 10px }
-  footer { gap: 6px 16px }
-  .keys { margin-left: 0 }
-}
-@media (max-width: 720px) {
-  #session-panel { padding-block: 8px }
-  .session-controls { width: 100%; gap: 6px }
-  .session-controls button { flex: 1 0 auto; padding-inline: 7px; font-size: 13px }
-  .identity { font-size: 16px; gap: 6px }
-  header, .strip, .tools, footer { padding-block: 8px }
-  .session { order: 1; width: 100%; padding: 0; border: 0 }
-  .tools { gap: 8px }
-  .setting:first-child { width: 100% }
-  .setting select { width: 0; flex: 1; padding-inline: 6px }
-  .activity { font-size: 13px; line-height: 1.35 }
-  button { padding-inline: 9px }
-  footer { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px 12px }
-  footer span { justify-content: space-between }
-  footer, footer b { font-size: 12px }
-}
-@media (max-height: 560px) and (min-width: 721px) {
-  header, #session-panel, .strip, .tools, footer { padding-block: 4px }
-  button, select { min-height: 30px; padding-block: 4px }
-}
-@media (max-width: 380px) {
-  .console .identity { font-size: 14px }
-  .tools .setting > span { display: none }
-  footer span { flex-wrap: wrap; gap: 4px }
-}
-#extras, #combo-bar, #display-tools {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0;
-}
-#extras {
-  padding: 9px 0 12px; border-top: 1px solid var(--edge); color: var(--muted); font-size: 13px;
-}
-#extras button, #extras select { min-height: 32px; padding: 5px 9px; font-size: 13px; color: var(--ink) }
-#combo-bar button { font: 12px ui-monospace, monospace }
-#display-tools { margin-left: auto }
-#display-tools label { white-space: nowrap; margin-inline: 4px }
-#extras-status { color: var(--mint); font-variant-numeric: tabular-nums }
-#paste textarea {
-  display: block; width: 100%; resize: vertical; background: var(--page); color: var(--ink);
-  border: 1px solid var(--edge); border-radius: 7px; padding: 10px; margin-block: 16px 8px;
-}
+.strip, .actions { display: flex; align-items: center; justify-content: space-between; gap: var(--gap) }
+.connections { display: grid; grid-template-columns: auto 1fr; align-items: center;
+  gap: 14px; padding-block: 18px; border-bottom: 1px solid var(--edge) }
+kbd { padding: 1px 4px; font: var(--mono); border-radius: 4px }
+.actions { margin-top: 22px }
+#paste textarea { width: 100%; resize: vertical; background: var(--page); padding: 10px; margin-block: 16px 8px }
 #paste h2 { margin-bottom: 10px; font-size: 20px }
-#paste-preview.invalid { color: #ffaaa4 }
-#hud-toggle[aria-pressed=true], #paste-cancel { color: var(--mint); border-color: #43776d }
-#surface.scaled #screen {
-  inset: 50% auto auto 50%; transform: translate(-50%, -50%);
-  width: var(--view-width); height: var(--view-height);
+
+/* The status and action bars stay in flow, outside the video. */
+.console { height: 100vh; height: 100dvh; display: flex; flex-direction: column }
+header, .manual, .dock, .view, #extras, #combo-bar, #display-tools {
+  display: flex; flex-wrap: wrap; gap: var(--gap); align-items: center;
 }
-#hud, #alert-chip {
-  position: absolute; pointer-events: none; top: 8px; padding: 7px 10px;
-  background: #080f19df; border-radius: 6px; font: 12px/1.55 ui-monospace, monospace;
+header, #session-panel, .dock { flex: none; padding: 6px var(--pad); background: var(--panel) }
+header { min-height: 48px; border-bottom: 1px solid var(--edge) }
+header .identity { margin-right: 1vw }
+header button { padding-inline: 9px }
+header .pills { margin-right: auto }
+#stop span { font-weight: 650 }
+#role { color: var(--ink) }
+#control-state:not(:empty)::before { content: "· "; white-space: pre }
+#rtt { min-width: 8ch; text-align: right; font-variant-numeric: tabular-nums; contain: content; color: var(--muted) }
+#rtt:is([data-level=slow], [data-level=poor]) { color: var(--caution) }
+#rtt[data-level=poor] { background: var(--caution-soft); border-radius: 4px }
+:is([data-link=connecting], [data-link=reconnecting]) #pill-link,
+:is([data-video=waiting], [data-video=stalled]) #pill-video,
+:is([data-input=release], [data-input=pending], [data-input=blocked]) :is(#pill-control, #input-state) {
+  color: var(--caution); background: var(--caution-soft);
 }
+:is([data-link=disconnected], [data-link=pairing_required]) #pill-link, [data-video=stale] #pill-video,
+[data-session=fault] #pill-control { color: var(--danger-text); background: var(--danger-soft) }
+[data-link=connected] #link, [data-video=live] #video-state,
+[data-session=running] #pill-control, [data-input=live] :is(#pill-control, #input-state) { color: var(--accent) }
+
+#session-panel { display: flex; align-items: center; gap: var(--gap); min-height: 48px;
+  padding-block: 5px; background: var(--page); border-bottom: 1px solid var(--edge) }
+.session-summary { flex: 1; display: flex; flex-wrap: wrap; column-gap: 9px; align-items: center;
+  min-height: 51px; font-size: 13px; line-height: 17px; color: var(--muted) }
+.session-summary strong { color: var(--ink) }
+#session-state { color: var(--caution) }
+#session-state:is([data-state=idle], [data-state=stopped]) { color: var(--ink) }
+#session-state[data-state=running], #release-state[data-release=sent] { color: var(--accent) }
+#session-state[data-state=fault], #session-error, #release-state[data-release=failed] { color: var(--danger-text) }
+#release-state { color: var(--caution); border-left: 1px solid var(--edge-strong); padding-left: 9px }
+#release-state[data-release=sent]::before { content: "✓ " }
+#session-error:empty, #session-note:empty { display: none }
+#session-note, #session-error { flex: 1 1 0 }
+#action-reason { flex-basis: 100%; color: var(--ink) }
+#ready-list { display: none; list-style: none; padding: 0; gap: 12px; font-size: 12px }
+#ready-list [data-ok=true]::before { content: "✓ "; color: var(--accent) }
+#ready-list [data-ok=false] { color: var(--caution) }
+#ready-list [data-ok=false]::before { content: "! " }
+#error { flex: none; padding: 8px var(--pad); color: var(--caution-text); background: var(--caution-soft) }
+
+/* Invisible controls reserve their tracks, including during confirmation. */
+.session-controls { display: grid; grid-template-columns: repeat(5, auto); gap: 7px }
+.session-controls button { visibility: hidden }
+#session-start, #session-resume { grid-area: 1 / 1 }
+#session-stop { min-width: 13ch; padding-inline: 5px }
+#session-emergency { margin-left: 7px }
+#session-emergency, #session-stop.confirm {
+  color: var(--danger-text); border-color: var(--danger-edge); background: var(--danger-soft);
+}
+[data-state=fault] #session-emergency { color: var(--danger-ink); background: var(--danger) }
+[data-role=viewer] .session-controls { display: none }
+[data-role=controller] #session-panel:not([data-state=offline]) #session-emergency,
+[data-role=controller] :is([data-state=idle], [data-state=stopped], [data-state=starting]) #session-start,
+[data-role=controller] [data-state=running] #session-pause,
+[data-role=controller] [data-state=paused] :is(#session-resume, #session-takeover),
+[data-role=controller] :is([data-state=running], [data-state=paused], [data-state=stopping]) #session-stop {
+  visibility: visible;
+}
+:is([data-state=starting] #session-start, [data-state=stopping] #session-stop)::after { content: "…" }
+
+/* Every pixel in the stage belongs to the source display. */
+.console main { flex: 1 1 0; min-height: 180px; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) }
+#surface { position: relative; display: grid; place-items: center; min-height: 0; overflow: hidden;
+  contain: layout paint; background: black; outline-offset: -3px }
+#surface * { pointer-events: none }
+#surface.active { outline: 2px solid var(--accent); outline-offset: -2px; cursor: crosshair; touch-action: none }
+#screen { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: contain }
+#surface.scaled #screen { inset: 50% auto auto 50%; transform: translate(-50%, -50%);
+  width: var(--view-width); height: var(--view-height) }
+#surface.frozen #screen { filter: grayscale(.7) brightness(.55) }
+#placeholder { position: relative; padding: 7px 10px; text-align: center }
+#surface.frozen #placeholder { align-self: end; margin-bottom: 10px; background: var(--page); color: var(--caution) }
+#hud, #alert-chip { position: absolute; top: 8px; padding: 7px 10px;
+  background: color-mix(in srgb, var(--page) 88%, transparent); border-radius: var(--radius);
+  font: 12px/1.55 ui-monospace, monospace }
 #hud { left: 8px; max-width: calc(100% - 16px); white-space: pre-wrap }
-#hud b { padding: 1px 4px; background: #334357; border-radius: 3px; font-weight: 500 }
-#hud [data-release=sent] { color: var(--mint) }
-#hud [data-release=failed] { color: #ffaaa4 }
+#hud b { padding: 1px 4px; background: var(--edge-strong); border-radius: 3px; font-weight: 500 }
+#hud [data-release=sent] { color: var(--accent) }
+#hud [data-release=failed] { color: var(--danger-text) }
 #alert-chip { right: 8px; font-weight: 700; color: var(--alarm) }
-#surface.fault { --alarm: #ff847d }
-#surface.offline { --alarm: #ffbb71 }
-#surface.stale { --alarm: #f6d687 }
+#surface.fault { --alarm: var(--danger) }
+#surface.offline, #surface.stale { --alarm: var(--caution) }
 #surface:is(.fault,.offline,.stale)::after {
   content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--alarm); pointer-events: none;
 }
+
+#details { contain: content; overflow: auto; width: 300px; padding: 0 16px 16px;
+  background: var(--panel); font-size: 13px; font-variant-numeric: tabular-nums }
+#details section { padding-block: 14px; border-bottom: 1px solid var(--edge) }
+#details h2 { font-size: 15px; margin-bottom: 8px }
+#details dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 10px }
+#details dt { color: var(--muted) }
+#details dd { text-align: right }
+#details .fine { font-size: 12px; margin-top: 10px }
+#d-hint:not(:empty) { color: var(--caution); margin-top: 8px }
+#timeline { padding: 0; list-style: none; line-height: 1.75 }
+
+/* Manual input and display preferences */
+.dock { gap: 6px var(--gap); min-height: 52px; padding-block: 7px; border-top: 1px solid var(--edge) }
+.manual { flex: 1 1 0; color: var(--muted); font-size: 13px }
+.manual button { font-size: 14px }
+#input-state { contain: content; font-size: 14px; white-space: nowrap }
+.switch { display: flex }
+.switch button { border-radius: var(--radius) 0 0 var(--radius); background: var(--page); color: var(--muted) }
+.switch button + button { border-radius: 0 var(--radius) var(--radius) 0; margin-left: -1px }
+.switch button[aria-pressed=true] { position: relative; color: var(--accent); background: var(--accent-soft);
+  border-color: var(--accent-edge) }
+.switch button:focus-visible { z-index: 1 }
+.arm { color: var(--accent); background: transparent; border-color: var(--accent-edge) }
+.feedback { flex: 1 1 0; line-height: 17px }
+#manual-reason, #view-warn { color: var(--caution) }
+#manual-reason:empty, .touch, [data-role=viewer] :is(.switch, #manual-reason) { display: none }
+#manual-reason, #notice, #view-warn { display: block }
+.feedback:has(#view-warn:not([hidden])) { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--gap) }
+#view-warn { grid-area: 1 / 2 / 3; align-self: center }
+#quality { max-width: 24ch }
+#extras { flex: 1 0 100%; gap: 6px; font-size: 13px }
+#extras button, #extras select { padding: 4px 8px }
+#combo-bar, #display-tools { gap: 5px }
+#combo-bar button { font: 12px ui-monospace, monospace }
+#display-tools { margin-left: auto }
+#display-tools label { white-space: nowrap; margin-inline: 4px }
+#extras-status { flex: 1 1 0; color: var(--accent); font-variant-numeric: tabular-nums }
+#paste-cancel { color: var(--accent); border-color: var(--accent-edge) }
+input[type=checkbox] { accent-color: var(--accent); vertical-align: middle }
+
+/* Focus keeps both stop paths, even in fullscreen. */
+[data-chrome=min] :is(.dock, header .identity, #details-toggle, #details, #session-note, #ready-list, #action-reason),
+[data-shell=desktop] header .identity { display: none }
+[data-chrome=min] :is(header, #session-panel), [data-shell=desktop] header { min-height: 40px; padding-block: 2px }
+[data-chrome=min] .session-summary { min-height: 0 }
+@media (min-width: 1400px) {
+  #details { width: 320px }
+}
+@media (max-width: 1399px) {
+  header button:not(#stop) span { display: none }
+}
+@media (min-width: 1100px) {
+  [data-chrome=full] :is([data-state=idle], [data-state=stopped]) #ready-list { display: flex; flex-basis: 100% }
+  #action-reason, #session-note, #session-error, #notice, #manual-reason, #extras-status, #view-warn {
+    white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+  }
+}
+@media (max-width: 1099px) {
+  header .identity span { display: none }
+  .console main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(180px, 1fr) auto }
+  #details { width: auto; height: 40dvh; max-height: 40dvh }
+  .console main:has(#details:not([hidden])) { min-height: calc(180px + 40dvh) }
+  .session-controls button { padding-inline: 8px; font-size: 13px }
+  .session-summary { font-size: 12px; gap: 0 6px }
+  #session-note, #session-error { flex-basis: 100% }
+  .feedback { flex-basis: 14ch }
+  .feedback:has(#view-warn:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto }
+  #view-warn { grid-area: auto; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  #manual-reason { grid-column: 1 / -1 }
+  .feedback:has(#view-warn:not([hidden])) #notice { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+  #extras-status:not(:empty) { flex-basis: 100%; order: 1 }
+}
+@media (max-width: 980px) {
+  #session-panel { flex-direction: column; align-items: stretch }
+  .session-summary { flex: none }
+  #session-note, #session-error { flex-basis: auto }
+  .manual { flex-basis: 100% }
+  #extras { row-gap: 5px }
+}
+@media (max-width: 920px) {
+  #stop span, header .identity { display: none }
+  header { gap: 5px }
+  header button { padding-inline: 7px }
+  .pill { padding: 4px 7px; font-size: 12px }
+}
+@media (max-height: 560px) and (min-width: 721px) {
+  :root { --ctl: var(--ctl-compact) }
+  header, #session-panel, .dock { padding-block: 3px; min-height: 36px }
+}
 @media (max-width: 720px) {
+  header .identity { display: flex; margin: 0 }
+  header .pills { order: 1; flex-basis: 100%; flex-wrap: wrap; gap: 4px }
+  #stop { margin-left: auto }
+  .session-controls { grid-template-columns: repeat(6, 1fr); gap: 5px }
+  .session-controls button { grid-column: span 2; padding-inline: 4px; line-height: 1.15 }
+  #session-start, #session-resume { grid-area: 1 / 1 / 2 / 3 }
+  #session-stop, #session-emergency { grid-column: span 3; margin: 0 }
+  #session-stop { grid-row: 2; grid-column: 1 / 4 }
+  #session-emergency { grid-row: 2; grid-column: 4 / 7 }
+  .session-summary { min-height: 0 }
+  #session-note, #session-error { flex-basis: 100% }
+  .manual, .dock { gap: 6px }
+  .feedback, .view, .touch { flex-basis: 100% }
+  #quality { flex: 1; max-width: none }
   #display-tools { margin-left: 0 }
-  #extras { gap: 8px }
-  #alert-chip { top: auto; bottom: 8px }
+  #extras { gap: 6px }
+  #input-state { flex-basis: 100% }
+  #arm { flex: 1 }
+  #combo-bar { flex-basis: 100% }
+  .connections { gap: 8px }
+}
+@media (max-width: 380px) {
+  .manual button { padding-inline: 6px; font-size: 13px }
+  header { gap: 4px }
+  header button { padding-inline: 5px }
+  .pill { padding-inline: 6px }
+  .connections { grid-template-columns: auto }
+}
+@media (pointer: coarse) {
+  :root { --ctl: var(--ctl-touch) }
+  #stop, #session-emergency { min-height: 48px; min-width: 96px }
+}
+@media (pointer: coarse) and (hover: none) {
+  .touch { display: block; flex-basis: 100% }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important }
 }

@@ -4,134 +4,191 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>Remote adjust</title>
+  <title>Remote console</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/assets/style.css">
   <script defer src="/assets/app.js"></script>
 </head>
-<body class="console">
-  <header>
+<body class="console" id="app" data-chrome="full">
+  <header id="header">
     <h1 class="identity"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
         <path d="M11 4H6a2 2 0 0 0-2 2v5m17-7h5a2 2 0 0 1 2 2v5M4 21v5a2 2 0 0 0 2 2h5m17-7v5a2 2 0 0 1-2 2h-5"/>
         <circle cx="16" cy="16" r="5"/><path d="M16 8v3m0 10v3M8 16h3m10 0h3"/>
-      </svg> Remote adjust</h1>
-    <div class="session" role="status">
-      <span class="light" id="link">Connecting</span>
-      <span id="role">Waiting</span>
-    </div>
-    <button id="help" aria-haspopup="dialog" aria-label="Connection help">
-      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.4 2.7Q12 12.4 12 14m0 3h.01"/></svg>
-      <span>Connection</span>
-    </button>
-    <button id="stop" disabled aria-keyshortcuts="Escape" title="Controller only. Stop session and release all inputs (Esc)">
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z"/><path d="M9 9h6v6H9z" fill="currentColor"/></svg>
-      STOP <span>· Release all</span>
-    </button>
-  </header>
-  <div id="error" role="alert" hidden></div>
-  <section id="session-panel" aria-label="Session control">
-    <div class="session-summary">
-      <div class="session-heading">
-        <strong>Session</strong>
-        <b id="session-state" role="status">Offline</b>
-        <span id="session-seq" aria-label="State sequence"></span>
+      </svg><span>Remote console</span></h1>
+    <div class="pills">
+      <div class="pill" id="pill-link" title="Connection between this app and the capture host">
+        <span class="light" id="link" role="status">Connecting</span>
+        <b id="rtt" aria-label="Round-trip time">—</b>
       </div>
+      <div class="pill" id="pill-video" title="Video from the source display">
+        <span class="light" id="video-state" role="status">Waiting</span>
+      </div>
+      <div class="pill" id="pill-control" role="status" title="Who controls the source display">
+        <span id="role">Waiting</span><span id="control-state"></span>
+      </div>
+    </div>
+    <button id="chrome-toggle" aria-pressed="false" aria-label="Focus view" title="Focus view: hide tools, keep status and STOP (C)">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M9 9h6v6H9z"/></svg>
+      <span>Focus</span></button>
+    <button id="details-toggle" aria-expanded="false" aria-label="Details" aria-controls="details" title="Details (D)">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM14 4v16m3-12h1m-1 4h1"/></svg>
+      <span>Details</span></button>
+    <button id="full" aria-label="Toggle fullscreen" aria-pressed="false" title="Fullscreen (F)">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>
+      <span id="full-label">Fullscreen</span></button>
+    <button id="help" aria-haspopup="dialog" aria-label="Connection and help" title="Connection and help">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.4 2.7Q12 12.4 12 14m0 3h.01"/></svg>
+      <span>Connection</span></button>
+    <button id="stop" disabled aria-keyshortcuts="Escape"
+            title="Controller only. Release all input and stop the session now (Esc)">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z"/><path d="M9 9h6v6H9z" fill="currentColor"/></svg>
+      STOP <span>· Release all</span></button>
+  </header>
+  <section id="session-panel" aria-label="Session control" hidden>
+    <div class="session-summary">
+      <strong>Session</strong>
+      <b id="session-state">Offline</b>
+      <span id="release-state" role="status">Host release unknown</span>
       <span id="session-note" role="status"></span>
       <span id="session-error" role="alert"></span>
-      <div id="release-state" role="status">Host release unknown</div>
-      <div id="host-modes"></div>
+      <span id="action-reason"></span>
+      <ul id="ready-list" aria-label="Ready check">
+        <li id="ready-control"></li><li id="ready-video"></li>
+        <li id="ready-release"></li><li id="ready-engine"></li>
+      </ul>
     </div>
     <div class="session-controls">
-      <button id="session-start" disabled>Start</button>
-      <button id="session-pause" disabled>Pause</button>
-      <button id="session-resume" disabled>Resume</button>
-      <button id="session-takeover" disabled title="End the paused session and release input">Take manual control</button>
-      <button id="session-stop" disabled>Stop</button>
-      <button id="session-emergency" disabled>Emergency release</button>
+      <button id="session-start" class="primary" disabled aria-describedby="action-reason">Start</button>
+      <button id="session-pause" disabled aria-describedby="action-reason">Pause</button>
+      <button id="session-resume" class="primary" disabled aria-describedby="action-reason">Resume</button>
+      <button id="session-takeover" disabled aria-describedby="action-reason">Take manual control</button>
+      <button id="session-stop" disabled aria-describedby="action-reason">Stop</button>
+      <button id="session-emergency" disabled
+              title="Stop the session, release all input and reset a fault. Acknowledged by the host.">Emergency release</button>
     </div>
   </section>
+  <div id="error" role="alert" hidden></div>
   <main>
-    <div class="strip">
-      <div class="activity">
-        <b id="input-state" class="light" role="status">Input paused</b>
-        <span id="notice" role="status">Waiting for a connection.</span>
-      </div>
-      <button id="retry" hidden>Reconnect</button>
-      <button id="arm" class="primary" disabled>Enable input</button>
-    </div>
     <div id="surface" tabindex="0" role="group" aria-label="Source display"
          aria-describedby="notice" aria-keyshortcuts="Enter Escape">
       <img id="screen" alt="Source display" draggable="false" hidden>
-      <p id="placeholder">Waiting for video…</p>
+      <p id="placeholder">Connecting to the capture host…</p>
       <div id="hud" hidden></div>
       <strong id="alert-chip" role="alert" hidden></strong>
     </div>
-    <div class="tools">
-      <div class="setting">
-        <label for="quality">Quality</label>
-        <select id="quality">
-          <option value="low">Low · 854 px / 12 fps / 60%</option>
-          <option value="medium" selected>Medium · 1280 px / 20 fps / 75%</option>
-          <option value="high">High · 1920 px / 25 fps / 85%</option>
-          <option value="saver">Saver · 640 px / 8 fps / 50%</option>
-          <option value="sharp">Sharp · 1920 px / 12 fps / 90%</option>
-        </select>
+    <aside id="details" aria-label="Details" hidden>
+      <section aria-label="Connection details">
+        <h2>Connection</h2>
+        <dl>
+          <dt>Round trip</dt>        <dd id="d-rtt">—</dd>
+          <dt>Control link</dt>      <dd id="d-link">—</dd>
+          <dt>Reconnects</dt>        <dd id="d-reconnects">0</dd>
+        </dl>
+      </section>
+      <section aria-label="Video details">
+        <h2>Video</h2>
+        <dl>
+          <dt>Capture rate</dt>      <dd id="capture">—</dd>
+          <dt>Stream rate</dt>       <dd id="stream">—</dd>
+          <dt>Frame age on host</dt> <dd id="age">—</dd>
+          <dt>Resolution</dt>        <dd id="d-res">—</dd>
+          <dt>Host sees this stream</dt><dd id="d-view">—</dd>
+        </dl>
+        <p id="d-hint"></p>
+        <p class="fine">Frame age is measured on the capture host. It does not include network transit or buffering delay.</p>
+      </section>
+      <section aria-label="Control details">
+        <h2>Control</h2>
+        <dl>
+          <dt>Keys held here</dt>    <dd id="keys">0</dd>
+          <dt>Buttons held here</dt> <dd id="buttons">0</dd>
+          <dt>Held on host</dt>      <dd id="d-held">—</dd>
+          <dt>State sequence</dt>    <dd id="session-seq"></dd>
+          <dt>Host modes</dt>        <dd id="host-modes"></dd>
+        </dl>
+      </section>
+      <section id="d-recent" aria-label="Recent changes" hidden>
+        <h2>Recent changes</h2>
+        <ol id="timeline"><li></li><li></li><li></li><li></li><li></li><li></li></ol>
+      </section>
+      <section aria-label="Next step"><h2>Next step</h2><p id="d-guide"></p></section>
+      <p class="fine">Save diagnostics exports a redacted report: states and counters only, never codes, addresses, input or frames.</p>
+    </aside>
+  </main>
+  <div class="dock">
+    <div class="manual" role="group" aria-label="Manual input">
+      <b id="input-state" class="light">Input paused</b>
+      <div class="switch" role="group" aria-label="Pointer mode">
+        <button id="abs" aria-pressed="true" aria-describedby="manual-reason"
+                title="Absolute: the pointer on the source display follows your pointer over the video.">Absolute</button>
+        <button id="rel" aria-pressed="false" aria-describedby="manual-reason"
+                title="Relative: your pointer is locked to the video and only movement is sent. Esc releases it.">Relative</button>
       </div>
-      <div class="setting">
-        <span id="pointer-label">Pointer</span>
-        <div class="switch" role="group" aria-labelledby="pointer-label">
-          <button id="abs" aria-pressed="true">Absolute</button>
-          <button id="rel" aria-pressed="false">Relative</button>
-        </div>
+      <button id="retry" title="Opens a fresh connection. A running session stops. Nothing is replayed." hidden>Reconnect</button>
+      <button id="arm" class="arm" disabled aria-describedby="manual-reason">Enable input</button>
+      <div class="feedback">
+        <span id="manual-reason"></span>
+        <span id="notice" role="status">Waiting for a connection.</span>
+        <span id="view-warn" hidden title="Fill crops the edges. The absolute pointer cannot reach cropped areas.">Fill crops the edges. The absolute pointer cannot reach cropped areas.</span>
       </div>
-      <button id="full" aria-label="Toggle fullscreen" aria-pressed="false">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>
-        <span>Fullscreen</span>
-      </button>
+      <span class="touch">Touch screens can watch and use STOP. Keyboard and pointer control need a hardware keyboard and mouse.</span>
+    </div>
+    <div class="view" role="group" aria-label="Video">
+      <label for="quality">Quality</label>
+      <select id="quality" title="Lower presets use less data on slow links. Cycle quality with Q while paused.">
+        <option value="saver">Saver — least data · 640 px · 8 fps</option>
+        <option value="low">Low — slow or high-latency links · 854 px · 12 fps</option>
+        <option value="medium" selected>Medium — balanced · 1280 px · 20 fps</option>
+        <option value="sharp">Sharp — crisp text, fewer frames · 1920 px · 12 fps</option>
+        <option value="high">High — fast links · 1920 px · 25 fps</option>
+      </select>
     </div>
     <div id="extras" hidden>
       <div id="combo-bar" role="group" aria-label="Special keys" hidden></div>
-      <button id="paste-open" aria-haspopup="dialog" hidden>Paste text…</button>
+      <button id="paste-open" title="Available when manual input can be enabled." aria-haspopup="dialog" hidden>Paste text…</button>
       <button id="paste-cancel" hidden>Cancel</button>
       <span id="extras-status" role="status"></span>
       <div id="display-tools" hidden>
-        <select id="view-mode" aria-label="Viewport" title="Fill crops the image. The absolute pointer cannot reach cropped margins.">
+        <select id="view-mode" aria-label="Viewport" title="Cycle viewport with V. Fill crops the image. The absolute pointer cannot reach cropped margins.">
           <option value="fit">Fit</option><option value="actual">1:1</option><option value="fill">Fill</option>
         </select>
-        <button id="hud-toggle" aria-pressed="false">HUD</button>
+        <button id="hud-toggle" aria-pressed="false" title="On-video status (H)">HUD</button>
         <label><input type="checkbox" id="alert-sound"> Alert sound</label>
       </div>
       <button id="diag-export" hidden>Save diagnostics</button>
     </div>
-  </main>
-  <footer aria-label="Session statistics">
-    <span>Capture <b id="capture">—</b></span>
-    <span>Stream <b id="stream">—</b></span>
-    <span>Frame age <b id="age">—</b></span>
-    <span>RTT <b id="rtt">—</b></span>
-    <span class="keys">Keys held <b id="keys">0</b></span>
-    <span>Buttons held <b id="buttons">0</b></span>
-  </footer>
+  </div>
   <dialog id="guide" aria-labelledby="help-title">
     <div class="strip">
-      <h2 id="help-title">Connection help</h2>
-      <button id="close" aria-label="Close help" autofocus>
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg>
-      </button>
+      <h2 id="help-title">Connection</h2>
+      <button id="close" aria-label="Close help" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
     </div>
-    <h3>Control the source display</h3>
-    <p>Check live motion and select <strong>Enable input</strong> or <strong>Lock pointer</strong>. Wait for Input live. After a video interruption, check motion and enable again. Only the focused display forwards keys. Press <kbd>Esc</kbd> to release all input and unlock the pointer, even without video. <kbd>Tab</kbd> returns to the controls.</p>
-    <h3>Session control</h3>
-    <p>Start runs the capture host’s session engine. The bundled CLI uses a fake engine. Pause reserves input for Resume. Take manual control ends a paused session. While running, select Stop twice to finish. STOP, Esc and Emergency release interrupt immediately. Wait for Stopped before enabling input.</p>
-    <h3>Only one controller</h3>
-    <p>Other tabs can watch. Close the controlling tab or disconnect it, then reconnect here. Switching away from the window stops a running session.</p>
-    <h3>Pairing</h3>
-    <p>Use a trusted workstation. To pair again, sign out and enter the current code from the capture host. Signing out may affect other tabs.</p>
-    <div class="actions">
-      <button id="disconnect">Disconnect</button>
-      <button id="logout">Sign out</button>
+    <div class="connections">
+      <button id="reconnect" aria-describedby="reconnect-help">Reconnect</button>
+      <p id="reconnect-help">Opens a fresh connection. <strong>A running session stops.</strong> Nothing is replayed and input stays paused.</p>
+      <button id="disconnect" title="Close this tab’s connection" aria-describedby="disconnect-help">Disconnect</button>
+      <p id="disconnect-help">Closes this tab’s connection, <strong>stops a running session</strong> and releases input. Pairing is kept.</p>
+      <button id="logout" title="End pairing for this browser" aria-describedby="logout-help">Sign out</button>
+      <p id="logout-help">Ends pairing for this browser, including other tabs, <strong>and stops a running session</strong>. You will need the code again.</p>
     </div>
     <p id="logout-error" role="alert"></p>
+    <h3>Watch and control</h3>
+    <p>Check live motion. Absolute follows your pointer over the video. Relative locks the pointer and sends movement only.
+       Select Enable input or Lock pointer and wait for Input live. Only the focused display forwards keys.
+       <kbd>Esc</kbd> releases input and unlocks the pointer. <kbd>Tab</kbd> returns to the controls.</p>
+    <h3>Session</h3>
+    <p>Start runs the host’s configured session. Pause reserves it for Resume. Take manual control ends a paused session.
+       Select Stop twice to finish or Emergency release to interrupt immediately. Wait for Stopped and confirmed release before enabling input.
+       Leaving the window, hiding the tab, STOP and Esc also stop a running session.</p>
+    <h3>One controller</h3>
+    <p>Other tabs can watch. Reconnect for control once the controlling tab disconnects.</p>
+    <h3>Slow or distant links</h3>
+    <p>Try Low or Saver first. If the control link goes silent, the host releases input and stops a running session.
+       Reconnect and enable input again when the link is steady.</p>
+    <h3>Shortcuts while input is paused</h3>
+    <p><kbd>F</kbd> Fullscreen · <kbd>D</kbd> Details · <kbd>H</kbd> HUD · <kbd>V</kbd> Viewport ·
+       <kbd>Q</kbd> Quality · <kbd>C</kbd> Focus view. Quality shortcuts pause while the session starts, runs or stops.
+       Press <kbd>Enter</kbd> on the focused display to enable input.</p>
   </dialog>
   <dialog id="paste" aria-labelledby="paste-title" hidden>
     <h2 id="paste-title">Type on the source display</h2>
@@ -141,7 +198,7 @@
     <p id="paste-preview" role="status"></p>
     <div class="actions">
       <button id="paste-close">Cancel</button>
-      <button class="primary" id="paste-send" disabled>Enable and type on source display</button>
+      <button class="primary" id="paste-send" title="Enter supported text and check manual input availability." disabled>Enable and type on source display</button>
     </div>
   </dialog>
 </body>
